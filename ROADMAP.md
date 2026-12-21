@@ -1,0 +1,196 @@
+# StudyLoop Roadmap
+
+**North star:** a single-user, self-hosted study workspace where a learner turns
+their own sources into grounded answers, quizzes, flashcards, and a spaced-review
+plan — and where the study agent's behaviour is measured, not assumed.
+
+**Portfolio goal:** demonstrate applied AI engineering — retrieval quality,
+agent design, evaluation, reliability, and product judgement — with numbers that
+can be reproduced from this repo.
+
+## Product principles
+
+1. **Evidence first.** Grounded answers cite stored chunks. If the evidence is
+   missing, the system refuses or qualifies instead of guessing.
+2. **Active recall over passive reading.** Every source can become a quiz, a
+   flashcard, or a review item.
+3. **Evaluation is part of the product.** Retrieval and answer quality are
+   measured on a versioned golden set before tuning; numbers are reported with
+   the config and sample size that produced them.
+4. **Local-first, bring your own key.** Runs in Docker on a 7.5 GiB laptop with
+   no GPU and no local LLM. Provider keys stay server-side in `.env`.
+5. **Small surface, sharp loop.** Everything that ships serves the study loop.
+   No LMS admin, no audio studio, no social features before v0.1.
+
+## Non-goals (v0.1)
+
+- Multi-tenant auth, billing, orgs, teacher/student roles.
+- SCORM/LMS course management, live classes, chat rooms.
+- Audio overviews, mind maps, slide decks, mobile apps.
+- Local model inference or training.
+- General-purpose document chat unrelated to studying.
+
+## Milestones
+
+### M0 — Foundation (this repository) — complete (2026-12-21)
+
+Goal: a reproducible skeleton and written contracts that M1 can build on.
+
+- [x] Repo docs: `README.md`, `ROADMAP.md`, `AGENTS.md` (coding agents),
+  `docs/AGENT.md` (study harness contract), `docs/ARCHITECTURE.md`,
+  `docs/EVALUATION.md`.
+- [x] Docker Compose stack: Postgres 17 + pgvector, FastAPI API, Next.js web.
+- [x] Baseline migration: `schema_migrations`, `notebooks`, `sources`, `chunks`,
+  `chunk_embeddings`.
+- [x] Health vertical: web page reads API health; API checks database; live and
+  readiness endpoints; idempotent migration runner.
+- [x] Offline unit tests, ruff lint/format, TypeScript typecheck, web build,
+  compose smoke run.
+
+**Acceptance evidence (M0):**
+
+- `make check` passes with no API keys or network.
+- `make up` starts `db`, `api`, `web`; `make smoke` returns OK from both health
+  endpoints and HTTP 200 from the web page.
+- `docker compose exec -T db psql ...` lists the four domain tables and confirms
+  the `vector` extension.
+- `uv run pytest -m integration` passes against the running Compose database.
+
+**Out of scope in M0:** LLM calls, ingestion, chat UI, auth.
+
+### M1 — Grounded retrieval + evaluation (next)
+
+Goal: ask questions over uploaded sources and get answers with validated
+citations; measure retrieval and grounding quality.
+
+**Scope**
+
+- Notebook and source APIs plus a minimal UI: create notebook, add sources
+  (start with Markdown/TXT and URL; add PDF if the extraction path is clean),
+  show source status.
+- Ingestion: extract → normalize → chunk → embed through a provider adapter
+  (OpenAI-compatible chat + embeddings, bring your own key); persist chunks and
+  embeddings.
+- Retrieval: exact cosine scan over `chunk_embeddings` combined with Postgres
+  full-text search via reciprocal rank fusion; record retrieved chunk IDs per
+  query. Add an ANN index only if measurements justify it.
+- Grounded chat: answer with inline citations; server validates every citation
+  against chunks retrieved in that request; refusal path when evidence is
+  insufficient. Provider, model, prompt version, and retrieved chunk IDs are
+  recorded.
+- Eval CLI and golden dataset: retrieval metrics (Recall@k, MRR), citation
+  validity, refusal behaviour. Commit a baseline report.
+- Keep ingestion synchronous while documents are small. Introduce a worker
+  container only when a measured request block justifies it (no idle stub).
+
+**Acceptance criteria**
+
+- 5–10 real documents ingested (candidate demo corpus: the Rattle/AnTT notes in
+  the sibling repo); 50–100 golden questions with evidence quotes.
+- Baseline eval report committed with config, model, dataset version, and
+  measured numbers.
+- Zero invalid citations in the eval run; unanswerable subset refusal rate
+  reported; prompt-injection cases included.
+- `make check` stays offline (fakes/fixtures only); compose end-to-end flow in a
+  browser: add source → ask → see a cited answer.
+
+**Deliberately out:** quizzes, flashcards, study agent, auth.
+
+### M2 — Active recall + study harness
+
+Goal: turn sources into an active study loop and add a bounded, traced study
+agent.
+
+**Scope**
+
+- Quiz and flashcard generation grounded in source chunks, with evidence linked
+  to each question/card.
+- Spaced repetition with FSRS: card state, review history, due queue. Ratings
+  come from the learner.
+- Concepts and mastery: short-answer grading (deterministic where possible,
+  rubric-based model judgement for open answers), per-concept mastery derived
+  only from recorded attempts.
+- Study agent loop per `docs/AGENT.md`: bounded steps/tokens, typed tools,
+  server-side citation validation, trace tables, prompt-injection defences.
+- UI: quiz flow, review session, progress view, agent chat with trace and
+  citation display, cost/latency indicators.
+- Eval extensions: quiz validity, tool correctness, refusal and injection
+  suites; deterministic tests for grading and scheduler invariants.
+
+**Acceptance criteria**
+
+- Every agent run is bounded and traced; no tool can write mastery without
+  recorded grade evidence; the agent cannot fabricate review ratings.
+- Browser end-to-end loop works: upload → quiz → grade → mastery update → due
+  review session.
+- Eval report covers retrieval, generation, and agent behaviour; regression
+  tests cover refusal and prompt injection.
+- Measured trace/cost data for a study session is visible in the UI or report.
+
+**Deliberately out:** multi-user, public exposure, audio.
+
+### M3 — Portfolio hardening + public demo
+
+Goal: make the project runnable and legible to someone reviewing it in ten
+minutes.
+
+**Scope**
+
+- UI polish: empty/loading/error states, responsive layout, accessibility,
+  seeded demo notebook and corpus.
+- Public single-user demo behind auth, rate limits, and a hard spend cap.
+- Observability: trace/cost dashboard, structured logs, error reporting.
+- Experiments: chunking strategy, embedding model, vector-only vs hybrid,
+  reranking; ablation table with configs.
+- README case study: architecture diagram, measured results, trade-offs,
+  limitations, reproduction commands, 2–3 minute demo video.
+- CI: lint, tests, web build, eval gate.
+
+**Acceptance criteria**
+
+- A reviewer can open the demo, ask a cited question, take a quiz, see progress
+  and a trace; README reports numbers with configs and sample sizes.
+- `make check` and the eval gate are green; public URL does not leak keys and
+  cannot produce unbounded provider spend (verified limits).
+
+### Stretch (only after M3)
+
+- MCP server exposing the study tools to external harnesses (for example DSH)
+  using the same validation layer.
+- Export to Anki; additional source types; audio overview.
+- Cross-notebook search and synthesis.
+
+## Experiment backlog
+
+Each experiment states a hypothesis and a primary metric before running;
+results go in `docs/EVALUATION.md` or the README table.
+
+| ID | Experiment | Primary metric |
+| --- | --- | --- |
+| E1 | Fixed vs structure-aware chunking (size/overlap) | Recall@5, answer faithfulness |
+| E2 | Embedding model comparison (multilingual) | Recall@10, MRR |
+| E3 | Vector-only vs hybrid (RRF) vs hybrid + rerank | Recall@5, MRR, latency |
+| E4 | Citation enforcement and refusal prompt variants | Invalid citations (must be 0), false refusal rate |
+| E5 | Prompt-injection defences | Injection success rate (must be 0) |
+| E6 | Agent budgets and tool descriptions | Tool correctness, steps, cost/answer |
+
+## Risks and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| 7.5 GiB laptop memory | Memory limits in Compose, no local models, no heavy infrastructure; measure before adding services |
+| LLM/embedding API cost | Small golden set, token budgets, caching, spend cap before public demo |
+| Provider differences | Single adapter boundary; record provider/model/config in traces and eval reports |
+| Hallucinated or uncited answers | Server-side citation validation, refusal policy, groundedness and refusal evals |
+| Prompt injection from sources or URLs | Treat documents as untrusted data, no secret/tool exfiltration paths, injection eval suite |
+| Eval overfitting | Dev/test split, frozen dataset versions, human spot-checks, judge prompt versioning |
+| Scope creep into an LMS | Explicit non-goals and milestone gates; portfolio value comes from the study loop and evidence |
+
+## Working agreement
+
+- One milestone at a time; a milestone is done only when its acceptance evidence
+  exists in the repo or in a reported command output.
+- Estimates are rough, not commitments: roughly 1–2 focused weekends per
+  milestone for one developer (inferred, not measured).
+- Decisions that change architecture or scope are recorded in
+  `docs/ARCHITECTURE.md` (Decisions section) and reflected here.
