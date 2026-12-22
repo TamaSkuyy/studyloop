@@ -208,6 +208,95 @@ long body copy uses `text-wrap: pretty`. No fonts are fetched over the network.
   margin-note panel, ticks, step tags, swatches) remain in `globals.css` as the
   design system and visual history (`docs/screenshot-m0.jpg`).
 
+### M2 additions (study workspace)
+
+Scope: `web/**` only. Extends the M1 "Seal & Paper" system with **no new
+palette colors (0 new hex values), no gradients, shadows, glass, or webfonts**.
+M2 CSS is one commented section in `web/app/globals.css` ("M2 — Study
+workspace", lines ~1734–3330) reusing existing tokens (`--ink`, `--ink-soft`,
+`--muted`, `--paper`, `--paper-deep`, `--card`, `--line`, `--line-strong`,
+`--accent`, `--red`/`--red-soft`, `--ok`/`--ok-soft`/`--ok-line`,
+`--error-line`, `--focus`, `--serif`/`--sans`/`--mono`, `--radius`,
+`--stamp-radius`).
+
+- **Tabs:** the workspace header now has section tabs directly under the
+  notebook title: **Library · Quizzes · Review · Progress · Assistant**
+  (`.study-tabs` / `.study-tab`, `aria-current="page"` on the active tab,
+  accent underline matching the M1 active-rule motif). URL state is `?tab=`;
+  Library stays the default and keeps the M1 Sources + Ask panels intact. The
+  library masthead stamp reads `M2 · Study loop`; home hero copy names the full
+  loop ("THE GROUNDED STUDY LOOP") including the provenance promise ("never
+  invents ratings or attempts").
+- **Layout:** `.study-grid` / `.study-column` (two-column workspace, single
+  column < 900px), `.progress-grid`, `.assistant-grid`; panels reuse `.panel`,
+  `.panel-head`, `.panel-note`, `.empty-state`, `.button*`, `.field`, `.stamp*`,
+  `.inline-link`, `.feedback-*`, `.chat-status`. `.quiz-kicker` labels card and
+  session state without adding a new visual weight. Stat tiles
+  (`.stat-grid` / `.stat-card` / `.stat-label` / `.stat-value` / `.stat-note`)
+  are shared by Review deck and Progress totals.
+- **Quizzes** (`.quiz-runner`, `.quiz-list`, `.quiz-summary-*`): radio option
+  rows (`.quiz-option`) with `A/B/C/D` key chips; graded state reuses M1
+  correct/incorrect semantics (`.quiz-feedback-correct` = `--ok-soft` /
+  `--ok-line`; wrong = `--red-soft` / `--error-line`) plus stamps for
+  `YOUR ANSWER` / `CORRECT ANSWER`; `.quiz-progress` is a `role="progressbar"`
+  with accent fill. Feedback shows score, grading mode ("Answer key" / "Model
+  grading"), learner answer vs correct answer, mastery change (`0% → 100%`),
+  explanation, and evidence chunks. Summary uses `.quiz-summary-stats`,
+  per-question review (`.summary-item`), and actions. Loading and
+  next-question announcements use `role="status" aria-live="polite"`.
+- **Flashcards + FSRS review** (`.review-session`, `.review-card`,
+  `.review-back-wrap`, `.rating-row`, `.rating-button`): front/back card with a
+  dotted rule and `BACK` overline; the revealed answer sits in an `aria-live`
+  region. Four `.rating-button`s (`data-rating` 1–4: Again / Hard / Good / Easy
+  with one-word hints) use a neutral card surface and an accent focus/hover
+  border — no color-coded right/wrong because ratings are learner evidence,
+  not grades. Copy states ratings drive FSRS scheduling only and never change
+  mastery. The caught-up state is an empty-state panel with next due time and
+  "Check for due cards".
+- **Review keyboard/focus model:** after revealing the back, focus moves to the
+  rating group (`role="group" aria-label="Rate your recall"`, `tabIndex={-1}`),
+  not to the first rating button — focusing a button there let the same Enter
+  keypress that activated "Show answer" also activate "Again" before the
+  answer was read. One Tab reaches Again, two Hard, etc. After rating, focus
+  moves to the next "Show answer"; after the last card it moves to the "All
+  caught up" heading. Verified by real keyboard runs.
+- **Progress / mastery** (`.progress-view`, `.concept-list`, `.mastery-meter`):
+  five stat tiles (Due now, Total cards, Quizzes, Attempts, Accuracy), then
+  "Concepts & mastery" with a horizontal meter per concept (`.mastery-meter` +
+  `.mastery-fill`, `role="progressbar"` with `aria-valuenow/min/max`, accent
+  fill on `--paper-deep` track), `attempts · correct · due` meta, and "Recent
+  attempts" (`.attempt-item` with correct/incorrect stamps, score, grading
+  mode, time). Honest empty states: "Not assessed yet" with no recorded
+  attempts; mastery starts at 0% and only quiz attempts move it.
+- **Notes** (`.note-list`, `.note-item`, `.note-content`, `.note-citations`):
+  agent notes are records with an `AGENT NOTE` stamp, timestamp, "View run"
+  link, Markdown-free pre-wrapped text, and a "Sources" citation block.
+  Inline `[chunk_id]` markers in saved note text resolve to `S#` citation
+  chips anchored to the Sources list, matching the assistant's `C#` chips.
+- **Study assistant** (`.assistant-view`, `.chat-thread`, `.turn`,
+  `.prompt-chips`, `.run-badges`, `.run-list`, `.run-link`): chat turns show
+  the question, the answer through `AnswerContent` (inline `[chunk_id]` markers
+  resolve to `C#` chips, keeping M1 `[E#]` behavior), citations, and run badges
+  (status stamp `COMPLETED`/`REFUSED`/budget/invalid/error + result-kind label;
+  error code only when present). Suggested prompt chips ("Quiz me on this
+  notebook", "What should I review?", "Plan a 20-minute session", "Make
+  flashcards from my sources", "Write a note on the key ideas") and a
+  placeholder naming the assistant's abilities. Run history (newest 20)
+  selects a run; the trace panel (`.trace-panel`, `.trace-steps`,
+  `.trace-toolcalls`, `.trace-json`, `.trace-side-effect`) discloses steps,
+  tool calls with args/result summary, tokens in/out, latency, cost ("cost
+  unavailable — no price table" when `cost_usd` is null, never a fabricated
+  number), error details, and side-effect payloads (e.g. `note_id`, `quiz_id`).
+- **Responsive:** tabs wrap to two rows at 390px; 2-column grids collapse to
+  one column < 900px; the rating row 4→2 columns on narrow widths; evidence
+  chunks and JSON wrap or scroll without page overflow. Verified at 390×844:
+  `document.documentElement.scrollWidth === 390` on all five tabs and zero
+  elements extending past the viewport.
+- **Contrast/focus:** M2 text reuses existing M1 token pairs on paper/card/soft
+  surfaces; `:focus-visible` keeps the 2px `--focus` ring; buttons keep
+  `min-height` ≥ 44px tap targets; `prefers-reduced-motion` and
+  `prefers-contrast` blocks were extended for M2 selectors.
+
 ## Accessibility and states
 
 Measured with a WCAG 2.x relative-luminance script (2026-12-21):
@@ -287,6 +376,24 @@ M1 state coverage (same tokens, no new colors):
   and workspace screenshots: `docs/screenshot-m1-home.jpg`,
   `docs/screenshot-m1-workspace.jpg`. 390px header/workspace wrap checked via
   an iframe preview wrapper.
+- M2 (2026-12-22): `pnpm typecheck` clean and `make check` exit 0. Real
+  Chromium E2E at <http://127.0.0.1:3100> on a clean demo notebook
+  (`Photosynthesis & Respiration`, 3 sources) verified: quiz generate (3 Qs) →
+  Q1 correct (MCQ key), Q2 wrong short answer (`mitochondria` vs
+  `chloroplasts`, model grading score 0.00), Q3 correct → summary 67% / 2 of 3,
+  mastery shown 100%→50% in feedback; generate 5 flashcards → 3 rated Easy
+  (scheduled 8 days out) → deck DUE NOW 2, TOTAL CARDS 5; Progress shows DUE
+  NOW 2, TOTAL CARDS 5, QUIZZES 1, ATTEMPTS 3, ACCURACY 67%, concept mastery
+  67%, recent attempts, and the agent note with `S1`–`S3` chips + Sources;
+  Assistant produced a cited grounded answer with trace, a note-creating study
+  action with `write_note` side effect, and a refusal on an off-topic query
+  (no citations); 390×844 has zero horizontal overflow on all five tabs.
+  Screenshots: `docs/screenshot-m2-quiz.jpg`,
+  `docs/screenshot-m2-review.jpg`,
+  `docs/screenshot-m2-progress.jpg`,
+  `docs/screenshot-m2-assistant.jpg`, `docs/screenshot-m2-mobile.jpg`,
+  `docs/screenshot-m2-mobile-workspace.jpg`; M1 home/workspace refreshed with
+  the M2 masthead, tabs, and a clean library.
 - Final Compose check from `/home/sekuyy/project/studyloop`:
   `docker compose up -d --build web` rebuilt the image and recreated
   `studyloop-web-1`; `make smoke` passed (`API live`, `API ready`, `Web page...
@@ -302,10 +409,25 @@ M1 state coverage (same tokens, no new colors):
   across machines; the seal's `S` is rendered as SVG `<text>` with that stack.
   If pixel-identical branding is needed later, convert the `S` to an outline
   path.
-- **M1 pages only.** Library and workspace exist; quiz/review/progress/agent
-  screens, dialogs, and data tables are M2 work. The conversation thread does
-  not restore on reload (client-state thread; API history exists); this is an
-  M1 limitation recorded in README.
+- **M2 screens use existing tokens only.** The new quiz/review/progress/
+  assistant surfaces add no palette colors; contrast pairs are the measured M1
+  pairs (no new pair was tool-measured for M2-only combinations such as the
+  accent mastery fill on `--paper-deep`, which uses the same accent as the
+  verified `--accent` on `--paper`/`--card` pairs and is a non-text UI
+  indicator). `prefers-reduced-motion` / `prefers-contrast` CSS was extended
+  but not visually exercised; the budget/invalid/error assistant badges were
+  not live-triggered in the browser (code paths and stamps render from
+  `run.status`; unit and integration tests cover backend states).
+- **Ask and Assistant threads are client state.** Reloading the workspace
+  starts a fresh visible Ask thread; the Assistant's run history and traces
+  reload from the API, but the chat transcript itself is not restored from the
+  persisted conversation yet. API history exists (M1 limitation retained).
+- **Trace "STEPS" counts model turns.** The trace totals row shows
+  `run.step_count` (model turns, e.g. 2) while the step list renders every
+  recorded step (model + tool + final, e.g. 4). Both are literal; a follow-up
+  could label the total "model steps" or count all step records. Agent-note
+  inline markers now resolve to `S#` chips (fixed after E2E); evidence chunks
+  without a resolved citation still show short chunk IDs.
 - **Form controls** (textarea, select, file input, buttons) use the same tokens
   but have only been visually checked in Chrome/Chromium on Linux; Safari and
   Firefox behavior (especially file-input styling) is unverified.

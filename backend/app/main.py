@@ -7,10 +7,12 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app import __version__
+from app.api.agent import router as agent_router
 from app.api.conversations import router as conversations_router
 from app.api.health import router as health_router
 from app.api.meta import router as meta_router
 from app.api.notebooks import router as notebooks_router
+from app.api.study import router as study_router
 from app.config import Settings, get_settings
 from app.db import Database
 from app.errors import ServiceError
@@ -46,6 +48,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(meta_router)
     app.include_router(notebooks_router)
     app.include_router(conversations_router)
+    app.include_router(study_router)
+    app.include_router(agent_router)
     return app
 
 

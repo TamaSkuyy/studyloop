@@ -45,6 +45,31 @@ class Settings(BaseSettings):
     evidence_k: int = Field(default=6, ge=1, le=20)
     rrf_k: int = Field(default=60, ge=1, le=1000)
 
+    # M2 study agent budgets and limits (enforced by app.agent.runner).
+    agent_max_steps: int = Field(default=8, ge=1, le=20)
+    agent_max_tool_calls: int = Field(default=12, ge=1, le=40)
+    agent_max_output_tokens: int = Field(default=1500, ge=128, le=8000)
+    agent_token_budget: int = Field(default=60000, ge=1000, le=10_000_000)
+    agent_timeout_seconds: float = Field(default=90.0, gt=0, le=600)
+    agent_provider_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
+    agent_max_consecutive_tool_errors: int = Field(default=3, ge=1, le=10)
+    agent_max_repairs: int = Field(default=1, ge=0, le=3)
+    agent_history_messages: int = Field(default=12, ge=0, le=50)
+    agent_max_message_chars: int = Field(default=4000, ge=1, le=100000)
+
+    # M2 study loop limits.
+    quiz_max_questions: int = Field(default=10, ge=1, le=20)
+    flashcard_max_count: int = Field(default=10, ge=1, le=20)
+
+    # Optional token pricing for cost estimates (USD per 1M tokens). Both zero
+    # means cost is unknown, so trace records report ``cost_usd: null``.
+    price_input_usd_per_1m: float = Field(default=0.0, ge=0, le=10000)
+    price_output_usd_per_1m: float = Field(default=0.0, ge=0, le=10000)
+
+    # Comma-separated extra terms redacted from saved notes and agent output
+    # (terms shorter than 4 characters are ignored).
+    secret_redaction_terms: str = ""
+
 
 def secret_value(value: SecretStr | None) -> str | None:
     """Return a stripped secret string, or None when unset/empty."""

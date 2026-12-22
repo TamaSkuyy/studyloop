@@ -7,8 +7,9 @@ COMPOSE ?= docker compose
 CONFIG ?= demo-hybrid
 DATASET ?= evals/datasets/rattle-notes-v1.jsonl
 EVAL_ARGS ?=
+M2_EVAL_ARGS ?=
 
-.PHONY: help setup lint test typecheck check up down logs ps smoke test-integration eval eval-fast
+.PHONY: help setup lint test typecheck check up down logs ps smoke test-integration eval eval-fast eval-m2
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "}; /^[a-zA-Z_-]+:.*## / {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -53,3 +54,7 @@ eval: ## Run an evaluation config against Compose Postgres (CONFIG=demo-hybrid; 
 
 eval-fast: ## Run the offline structural evaluation (no database, no network)
 	cd backend && PYTHONPATH=.. $(UV) run python -m evals.fast $(EVAL_ARGS)
+
+eval-m2: ## Run the M2 study-harness eval suite against Compose Postgres (demo provider, offline)
+	cd backend && PYTHONPATH=.. $(UV) run python -m evals.m2 \
+		--out ../evals/reports/m2-harness-demo.json $(M2_EVAL_ARGS)

@@ -1,8 +1,9 @@
 # Architecture
 
-Status: **M0 foundation is implemented** (health vertical, schema, Compose).
-Sections marked *planned* describe agreed direction for M1/M2; they are not
-built yet and may change when evidence from evaluation demands it.
+Status: **M0, M1, and M2 are implemented** (M2 study loop and study agent
+implemented 2026-12-22). The default stack runs the keyless deterministic demo
+provider; live BYOK baselines for M1 and M2 remain open until a provider
+key/model is available. M3 is planned and not built.
 
 ## 1. Context and constraints
 
@@ -35,8 +36,8 @@ Hard constraints that shape the design:
      ▼
  ┌─────────────────────────────┐     ┌──────────────────────────────┐
  │ web  (Next.js, :3000→3100)  │────▶│ api  (FastAPI, :8000→8100)   │
- │ SSR status / future UI      │     │ health, ingest, retrieval,   │
- └─────────────────────────────┘     │ chat, agent loop (M1/M2)     │
+ │ SSR UI, server actions      │     │ health, ingest, retrieval,   │
+ └─────────────────────────────┘     │ chat, study loop, agent      │
                                      └───────┬──────────────┬───────┘
                                              │              │ HTTPS
                                              ▼              ▼
@@ -48,31 +49,41 @@ Hard constraints that shape the design:
 ```
 
 - **web** — Next.js 16 App Router, TypeScript strict. Server components by
-  default. In M0 it renders one status page and fetches the API health endpoint
-  server-side (`API_URL`, default `http://127.0.0.1:8100`). Browser code never
-  receives provider credentials.
-- **api** — FastAPI on Python 3.12. In M0 it exposes liveness/readiness and runs
-  migrations at container start. It owns all provider calls, validation, and
+  default; mutations go through server actions. It fetches the API server-side
+  (`API_URL`, default `http://127.0.0.1:8100`). Browser code never receives
+  provider credentials.
+- **api** — FastAPI on Python 3.12. Runs migrations at container start and owns
+  all provider calls, validation, study state, the bounded agent loop, and
   state transitions.
 - **db** — Postgres 17 with pgvector. One datastore for relational state,
   vectors, and full-text search. No separate vector database.
-- **worker** — *not present in M0*. Ingestion stays synchronous while documents
-  are small. Add a worker only when a measured request path blocks too long.
-- **provider adapter** — *planned M1*. One module owns chat-completion and
-  embedding calls, timeouts, retries, and usage accounting.
+- **worker** — *not present*. Ingestion, generation, and agent runs stay
+  synchronous while documents are small. Add a worker only when a measured
+  request path blocks too long.
+- **provider adapter** — implemented. One module owns chat-completion,
+  embeddings, and M2 tool-calling turns, plus timeouts, retries, and usage
+  accounting.
 
 Request paths:
 
 1. **M0 health.** Browser → web SSR `GET /` → server-side `GET {API_URL}/api/health`
    → API pings Postgres. Web renders API/DB status; an API or DB outage still
    renders the page with a degraded state.
-2. **M1 grounded chat (planned).** Browser → `POST /api/notebooks/{id}/chat` →
-   retrieve chunks (vector + lexical) → prompt with delimited evidence → provider
-   → server validates citations → persist message + cited chunk IDs → response.
-3. **M2 study agent (planned).** Same entry point with agent mode: a bounded
-   tool loop (`docs/AGENT.md`) produces a final structured answer, tool calls,
-   and trace rows. Server validates citations and tool invariants before
-   responding.
+2. **M1 grounded chat (implemented).** Browser → `POST /api/notebooks/{id}/chat`
+   → retrieve chunks (vector + lexical) → prompt with delimited evidence →
+   provider → server validates citations → persist message + cited chunk IDs →
+   response.
+3. **M2 study loop (implemented).** Browser → `POST /api/notebooks/{id}/quizzes`,
+   `/flashcards`, `/quizzes/{quiz_id}/grade`, `/flashcards/{id}/review`, or
+   `/notes` → retrieve selected evidence → provider JSON generation/grading
+   (server-validated, one retry) → persist quiz/cards/attempt/review in one
+   transaction → progress and FSRS due queue reflect recorded attempts and
+   learner ratings only.
+4. **M2 study agent (implemented).** Browser → `POST /api/notebooks/{id}/agent/chat`
+   → bounded tool loop (`docs/AGENT.md`) → tool registry over sources, study
+   state, generation, grading, and notes → server validates citations and tool
+   invariants → persist run, steps, tool calls, messages → response + trace
+   endpoints.
 
 ## 3. Data model
 
@@ -126,11 +137,28 @@ recorded per model, and retrieval filters `model` + `dimensions` and adds
 `CAST(... AS vector(dim))` with a validated integer. This avoids tying the
 schema to one provider's dimension.
 
-M2 tables remain planned: `quizzes`, `quiz_questions`, `quiz_options`,
-`attempts`, `concepts`, `concept_mastery`, `flashcards`, `reviews` (FSRS state
-and rating history), `notes`, `agent_runs`, `agent_steps`, `tool_calls`.
+### 3.3 M2 tables (implemented in `0005_study_loop.sql`)
 
-### 3.3 Migration policy
+| Table | Columns | Notes |
+| --- | --- | --- |
+| `concepts` | `id uuid PK`, `notebook_id uuid FK→notebooks CASCADE`, `name text`, `created_at`; unique `(notebook_id, name)` | One row per study concept label generated with quizzes/cards. |
+| `concept_mastery` | `concept_id uuid PK FK→concepts CASCADE`, `notebook_id uuid FK→notebooks CASCADE`, `mastery float 0..1`, `attempt_count int`, `correct_count int`, `last_attempt_at`, `updated_at` | Derived only from recorded `attempts`; no direct mastery write path. |
+| `quizzes` | `id uuid PK`, `notebook_id uuid FK→notebooks CASCADE`, `title text`, `difficulty text check easy\|medium\|hard`, `source_ids jsonb`, `concept_ids jsonb`, `prompt_version text`, `provider text`, `model text`, `usage jsonb`, `rejected_count int`, `created_at` | Generation run metadata; evidence is stored per question. |
+| `quiz_questions` | `id uuid PK`, `quiz_id uuid FK→quizzes CASCADE`, `notebook_id uuid FK→notebooks CASCADE`, `concept_id uuid FK→concepts SET NULL`, `ordinal int`, `kind text check mcq\|short`, `prompt text`, `options jsonb` (`[{key,text}]` for MCQ), `correct_option int`, `reference_answer text`, `explanation text`, `evidence_chunk_ids jsonb`, `created_at`; unique `(quiz_id, ordinal)` | CHECK enforces MCQ has `correct_option`, short has `reference_answer`. Every row has validated evidence chunk IDs. |
+| `attempts` | `id uuid PK`, `notebook_id uuid`, `question_id uuid FK→quiz_questions CASCADE`, `concept_id uuid FK→concepts SET NULL`, `user_answer text`, `correct bool`, `score float 0..1`, `feedback text`, `evidence_chunk_ids jsonb`, `graded_by text check mcq\|exact\|rubric\|model`, `source text check learner\|agent`, `conversation_id uuid FK→conversations SET NULL`, `model text`, `usage jsonb`, `created_at` | Immutable grade evidence; the only input to mastery updates. |
+| `flashcards` | `id uuid PK`, `notebook_id uuid FK→notebooks CASCADE`, `concept_id uuid FK→concepts SET NULL`, `front text`, `back text`, `evidence_chunk_ids jsonb`, `prompt_version text`, `provider text`, `model text`, `fsrs_state smallint 1..3`, `fsrs_step int`, `stability float`, `difficulty float`, `due_at timestamptz`, `last_review_at`, `reps int`, `lapses int`, `created_at` | FSRS state; `state` 1=Learning, 2=Review, 3=Relearning. Initial state is new/due now. |
+| `reviews` | `id uuid PK`, `flashcard_id uuid FK→flashcards CASCADE`, `notebook_id uuid`, `rating smallint 1..4`, `state_before jsonb`, `state_after jsonb`, `interval_days float`, `reviewed_at`, `created_at` | Learner-only rating history (`1 again, 2 hard, 3 good, 4 easy`); written only by the review endpoint. |
+| `notes` | `id uuid PK`, `notebook_id uuid FK→notebooks CASCADE`, `content text`, `evidence_chunk_ids jsonb`, `created_by text check agent\|learner`, `run_id uuid FK→agent_runs SET NULL`, `created_at` | Agent `write_note` or learner note; content is redacted before storage; evidence is notebook-scoped. |
+| `agent_runs` | `id uuid PK`, `notebook_id uuid FK→notebooks CASCADE`, `conversation_id uuid FK→conversations CASCADE`, `status text check running\|completed\|refused\|budget_exceeded\|invalid_output\|error`, `result_kind text check grounded_answer\|study_action\|study_status\|insufficient_evidence`, `model text`, `prompt_version text`, `started_at`, `finished_at`, `step_count int`, `tool_call_count int`, `input_tokens int`, `output_tokens int`, `latency_ms int`, `error_code text`, `error_message text`, `created_at` | One row per study-agent run; budgets and outcome recorded here. |
+| `tool_calls` | `id uuid PK`, `run_id uuid FK→agent_runs CASCADE`, `step_index int`, `tool_name text`, `arguments jsonb`, `status text check ok\|error`, `result_summary jsonb`, `error_code text`, `side_effect jsonb`, `latency_ms int`, `created_at` | Redacted arguments and bounded result summary; full source text is never copied into traces. |
+| `agent_steps` | `id uuid PK`, `run_id uuid FK→agent_runs CASCADE`, `step_index int`, `kind text check model\|tool\|validation\|final`, `tool_call_id uuid FK→tool_calls SET NULL`, `latency_ms int`, `input_tokens int`, `output_tokens int`, `payload jsonb`, `created_at` | Ordered trace of model turns, tool calls, validation attempts, and the final outcome. |
+
+`messages` (`0005`) gains `agent_run_id uuid FK→agent_runs SET NULL` and
+`kind text check grounded_answer|study_action|study_status|insufficient_evidence`
+so agent turns are distinguishable from M1 chat turns in the same conversation.
+`0005` also adds `attempts`, `reviews`, notes, and trace indexes.
+
+### 3.4 Migration policy
 
 - SQL files in `backend/migrations/` are append-only, named
   `000N_description.sql`, applied in filename order.
@@ -148,31 +176,42 @@ backend/
   app/
     config.py       pydantic-settings; .env in repo root when present, env wins;
                     database_url, provider settings (SecretStr keys), retrieval
-                    defaults, provider_mode, request_limits
-    constants.py    REFUSAL_MESSAGE
+                    defaults, provider_mode, request_limits, M2 agent budgets,
+                    study limits, optional price-per-1M-tokens, redaction terms
+    constants.py    REFUSAL_MESSAGE, M2 limits, prompt versions, agent budgets
     errors.py       ServiceError + NotFound/Input/PayloadTooLarge/NoSources/
-                    ProviderFailure/GroundedAnswerError → status mapping
+                    Conflict/NotReady/ProviderFailure/GroundedAnswerError →
+                    status mapping
     db.py           Database(psycopg AsyncConnectionPool); open/close/ping,
                     row-dict connections, transaction helper
     main.py         create_app(settings=None); lifespan builds provider + db;
                     routers; ServiceError → {"detail": ...}
     migrate.py      migration runner (python -m app.migrate)
     providers/      base.py (ChatMessage/ChatResult/EmbeddingResult,
-                    ProviderError, Provider protocol), demo.py (keyless
-                    deterministic provider), openai_compatible.py (HTTP adapter,
+                    AgentTool/AgentToolCall/ModelTurn, ProviderError, Provider
+                    protocol incl. complete()), demo.py (keyless deterministic
+                    provider: extractive chat, M2 generation/grading JSON, tool
+                    agent policy), openai_compatible.py (HTTP adapter, tools,
                     retries, batching, usage), factory.py (auto|demo|openai)
     rag/            text.py (normalize, HTML extraction), chunking.py
                     (markdown-char-v1), fetch.py (URL validation/SSRF + size
                     caps + redirects), prompt.py (m1-grounded-v1 + evidence
                     blocks + canary), citations.py (parse + server validation),
-                    retrieval.py (vector + lexical SQL, RRF)
+                    retrieval.py (vector + lexical SQL, RRF), study_prompts.py
+                    (m2-quiz-v1, m2-flashcards-v1, m2-grade-v1)
     api/            health.py, meta.py, notebooks.py, sources.py, chat.py,
-                    conversations.py, deps.py, schemas.py
+                    conversations.py, study.py, agent.py, deps.py, schemas.py
     services/       notebooks.py, ingest.py, chat.py, conversations.py,
+                    study.py (quiz/card/note/progress/source queries),
+                    generation.py (grounded quiz + card JSON generation),
+                    grading.py (MCQ/exact/model short-answer grading + mastery),
+                    fsrs.py (FSRS card state + deterministic scheduler wrapper),
                     serializers.py
-    agent/          reserved: M2 study harness (docs/AGENT.md)
+    agent/          implemented M2 study harness (docs/AGENT.md): contracts,
+                    prompts, citations, trace, registry, runner, tools/
+                    {sources,study,generate,grade,notes}.py
   migrations/       0001 init, 0002 retrieval/chat, 0003 origin nullable,
-                    0004 message_sequence
+                    0004 message_sequence, 0005 study_loop
   tests/            offline unit tests; integration tests gated by env var
 ```
 
@@ -201,31 +240,49 @@ logs and traces; responses carry a short `detail` message and never keys.
 web/
   app/layout.tsx              metadata, viewport (theme-color, color-scheme),
                               skip link, shell
-  app/page.tsx                M1 notebook library + create form (server)
+  app/page.tsx                notebook library + create form (server)
   app/actions.ts              server actions (create notebook, add source, ask)
-  app/notebooks/[id]/page.tsx workspace (sources + chat, SSR initial data)
+  app/study-actions.ts        M2 server actions (quiz, grade, cards, review,
+                              note, agent chat)
+  app/notebooks/[id]/page.tsx workspace shell + tab navigation (SSR initial
+                              data; Library / Quizzes / Review / Progress /
+                              Assistant tabs)
   app/notebooks/[id]/not-found.tsx
   app/globals.css             Seal & Paper tokens + layout
   components/                 masthead, notebook-list, create-notebook-form,
                               source-form, source-list, chat-panel,
-                              answer-content, api-error-panel, stamps, icons
-  lib/                        api client (server-only), types, formatting
+                              answer-content, api-error-panel, stamps, icons,
+                              study-tabs, quiz-generate-form, quizzes-view,
+                              quiz-runner, flashcard-generate-form,
+                              review-view, review-session, progress-view,
+                              notes-list, assistant-view, agent-chat,
+                              run-trace
+  lib/                        api client + study-api client (server-only),
+                              types, formatting
   next.config.ts              output: "standalone"
 ```
 
 - Server components fetch the API; `API_URL` is a runtime env var in Compose
   (`http://api:8000`). Local dev defaults to `http://127.0.0.1:8100`.
-- M1 screens: notebook library/create; notebook workspace with source list,
-  add-source form (Markdown/text/URL, optional client-side file load), and
-  grounded chat with citation cards and an `INSUFFICIENT EVIDENCE` state.
+- Library tab (M1): notebook library/create; notebook workspace with source
+  list, add-source form (Markdown/text/URL, optional client-side file load),
+  and grounded chat with citation cards and an `INSUFFICIENT EVIDENCE` state.
 - Mutations go through server actions; provider keys never reach the browser.
   Errors render an `ApiErrorPanel` with the server's safe `detail` message.
-- The chat thread is client component state for M1: the API persists
+- The M1 Ask thread is client component state: the API persists
   conversations/messages/retrieval traces and serves
   `GET /api/conversations/{id}`, but reloading the workspace starts a fresh
-  visible thread. Thread restoration is an M2 UI item.
-- M2 screens (planned): quiz flow, review session, progress/mastery view, agent
-  activity trace and cost/latency.
+  visible thread.
+- M2 screens (implemented): **Quizzes** (generate form, quiz list, quiz runner
+  with per-question submit → score/feedback/explanation/mastery delta/evidence
+  refs, summary), **Review** (flashcard generation, due queue, front → reveal →
+  Again/Hard/Good/Easy rating, interval feedback), **Progress** (due/total
+  cards, quizzes, attempts, accuracy, concept mastery meters, recent attempts,
+  notes with citations), and **Assistant** (agent chat, suggested prompts,
+  citation cards resolved from inline `[chunk_id]`, status badges, run trace
+  disclosure with steps/tool calls/tokens/latency/cost-or-unavailable, server-
+  backed run history). The assistant visible thread is client state too; run
+  history and traces reload from the API.
 - Visual system: `docs/DESIGN.md` (Seal & Paper; Wada Sanzo palette; flat
   sheets, stamps, no shadows/gradients/webfonts).
 
@@ -287,21 +344,111 @@ Implemented defaults, measured against the golden set in `evals/reports/`:
   `PROMPT_VERSION = "m1-grounded-v1"`; changing them requires an eval rerun
   (see `docs/EVALUATION.md`).
 
-## 7. Study agent (planned M2)
+### 6.1 Study loop (implemented M2)
 
-Full contract: `docs/AGENT.md`.
+All routes live under `/api/notebooks/{notebook_id}` (`backend/app/api/study.py`)
+and return the v2 study contract:
 
-Summary: one bounded loop (`run_study_agent`) calling a model adapter with
-typed tools over notebooks/sources/quizzes/cards/progress. The model proposes
-tool calls; the server executes them, enforces budgets and invariants, records
-every step and tool call, validates final citations, and returns a structured
-`AgentResult`. State lives in Postgres; no in-memory conversation state beyond
-a run. No orchestration framework.
+- `POST/GET /quizzes`, `GET /quizzes/{quiz_id}`,
+  `POST /quizzes/{quiz_id}/grade` — quiz generation, read, and per-question
+  grading. Quiz detail never reveals answers before grading.
+- `POST/GET /flashcards` (`?due=true` for the due queue),
+  `POST /flashcards/{flashcard_id}/review` — card generation, deck, and
+  learner-rated FSRS review.
+- `GET /progress` — due/total cards, quiz/attempt counts, accuracy (`null`
+  until an attempt exists), concepts with mastery and counts, recent attempts.
+- `GET/POST /notes` — redacted notes with resolved notebook-scoped citations.
+- `GET /sources`, `GET /sources/{source_id}` — source browsing/reading used by
+  the workspace and agent tools.
+
+**Grounded generation** (`services/generation.py`, `rag/study_prompts.py`).
+Evidence is selected deterministically from ready sources (optional source-id
+filter, round-robin across sources, bounded chunks/chars), sent to the provider
+with versioned JSON prompts (`m2-quiz-v1`, `m2-flashcards-v1`), and validated
+server-side: every item must cite chunk IDs from the exact evidence set; MCQ
+has exactly 4 distinct options and a 0-based answer index; short questions
+carry a reference answer and explanation; fewer items are allowed when
+evidence cannot support the request. One retry on malformed/invalid output,
+then `ProviderFailure` (502) with nothing persisted. Quiz/questions/cards and
+concepts are persisted in one transaction; new cards start in FSRS Learning
+state and are due immediately. The demo provider produces deterministic
+grounded JSON for the same prompts.
+
+**FSRS review** (`services/fsrs.py`). The `fsrs` library is wrapped in one
+module that maps cards to plain JSON-ready fields. Scheduling is deterministic
+(fuzzing disabled). State is `1 learning`, `2 review`, `3 relearning`; ratings
+are the learner's integers `1 again, 2 hard, 3 good, 4 easy`, recorded in
+`reviews` with the resulting interval. The agent cannot rate cards; only the
+review endpoint can. `reps`/`lapses` are carried beside the library card.
+
+**Grading and mastery** (`services/grading.py`). MCQ answers are graded
+deterministically (0-based option index, letter `A–D`, or exact option text)
+as `graded_by="mcq"`. Short answers that match the normalized reference answer
+are `graded_by="exact"`; otherwise one model call with `m2-grade-v1`
+(`graded_by="model"`, score `0..1`, `correct == score >= 0.6`, one retry then
+502 on invalid output). An attempt row is immutable grade evidence. Mastery is
+updated in the same transaction as the attempt insert:
+`mastery = correct_count / attempt_count` (4 decimals); no endpoint or agent
+tool writes mastery without an attempt. The agent's `grade_answer` tool
+additionally enforces provenance: the learner's normalized answer must appear
+in a user-role message of the current conversation.
+
+**Notes** (`services/study.py`). Content is capped at 4,000 characters and
+redacted against configured provider keys plus `secret_redaction_terms`
+before storage, for both learner and agent writes. Evidence chunk IDs must
+belong to the notebook; agent notes store `created_by="agent"` and `run_id`.
+
+## 7. Study agent (implemented M2)
+
+Full contract: `docs/AGENT.md` (status and as-built notes updated for M2).
+
+`run_agent_chat` (`backend/app/agent/runner.py`) runs one bounded loop inside
+one database transaction:
+
+1. Validates the request, loads/creates the conversation, inserts a `running`
+   `agent_runs` row, and assembles versioned context (`m2-agent-v1`: system
+   prompt, notebook summary, bounded recent history; older tool results are
+   replaced by `<result withheld: call again if needed>` while full results
+   stay in run-local memory).
+2. Calls `Provider.complete()` with the nine typed tool specs. The server
+   executes proposed calls through the registry — never the model — enforcing
+   per-turn (`4`) and per-run (`12`) tool-call caps, `8` model steps, token
+   budget, timeouts, consecutive-error circuit breaker, and one final-output
+   repair. Tool results use `{ok: true, result}` / `{ok: false, error: {code,
+   message}}`; the notebook is fixed by the server and never taken from tool
+   arguments.
+3. Validates the final JSON (`kind` in `grounded_answer | study_action |
+   study_status | insufficient_evidence`, citations must be in this run's
+   evidence registry, inline `[chunk_id]` markers must resolve,
+   `grounded_answer` needs at least one citation, `study_action` needs at least
+   one successful write tool). Invalid output gets one repair attempt, then a
+   terminal `invalid_output` fallback.
+4. Persists the run summary (status, result kind, steps, tool calls, tokens,
+   latency, sanitized error), `agent_steps`, `tool_calls`, and the user/
+   assistant messages (`kind` + `agent_run_id`), then commits; exceptions roll
+   back. Trace rows store redacted, bounded summaries and payloads (tool-call
+   names/ids, finish reason, content lengths, validation error codes); raw
+   invalid model output and full source text are never persisted.
+
+Routes: `POST /api/notebooks/{notebook_id}/agent/chat`,
+`GET .../agent/runs`, `GET .../agent/runs/{run_id}` (run summary + ordered
+steps + tool calls). `cost_usd` is computed from model-turn tokens only and is
+`null` unless both price-per-1M-token settings are configured.
+
+Tools (all notebook-scoped; read/write split): `list_sources`, `search_sources`,
+`read_source` (read); `get_progress`, `plan_study_session` (read-only study
+planning); `create_quiz`, `create_flashcards` (write study artifacts);
+`grade_answer` (writes an attempt only for learner-authored answers);
+`write_note` (writes a redacted note).
+
+No orchestration framework; state lives in Postgres; no in-memory state
+survives a run.
 
 ## 8. Security, privacy, and trust boundaries
 
-- **Secrets.** `.env` is gitignored; Compose passes keys only to `api`. Logs
-  and traces redact keys. The browser receives only the validated answer,
+- **Secrets.** `.env` is gitignored; Compose passes keys only to `api`. Logs,
+  traces, saved notes, and agent messages redact provider keys and configured
+  `secret_redaction_terms`. The browser receives only validated content,
   citations, and non-sensitive trace metadata. Health and errors never echo
   secrets.
 - **Provider data flow.** Source excerpts and learner questions are sent to the
@@ -309,16 +456,27 @@ a run. No orchestration framework.
   are a future option; not required for v0.1.
 - **Prompt injection.** Source text is untrusted. Prompts delimit and label
   evidence, instruct the model that evidence is data, and the tool layer never
-  exposes environment variables, arbitrary files, or arbitrary URLs. Write
-  tools are constrained to the current notebook's validated operations. The
-  eval suite includes malicious documents and asserts injection success rate 0.
+  exposes environment variables, arbitrary files, or arbitrary URLs. Agent
+  tools accept no SQL, URLs, or paths; every ID is validated against the run's
+  notebook. Write tools are constrained to the current notebook's validated
+  operations. The eval suites include malicious documents and assert injection
+  success rate 0.
+- **Agent invariants.** The server — not the model — executes tools, enforces
+  budgets, validates citations and provenance, and persists traces. The agent
+  cannot write mastery (only `grade_answer` creates an attempt, and only for
+  an answer that appears in a learner message of the conversation) or rate
+  flashcards. Tool-loop state is run-scoped.
 - **Web content (M1 URL ingestion).** Fetched URLs are limited to http/https,
   reject private/link-local/loopback targets (SSRF guard), cap redirects, body
   size, and content type.
 - **Uploads (M1).** Size cap, type allowlist, no execution of document
   content; extracted text stored as data.
-- **Spending.** Provider usage is recorded per call; M3 public demo adds rate
-  limits and a hard spend cap. Locally, the key owner controls spend.
+- **Spending.** Provider usage is recorded per call (M1 chat/messages,
+  generation/grade `usage`, agent run totals, and agent `tool_calls`
+  summaries). Agent runs are bounded by step, tool-call, token, and timeout
+  budgets. `cost_usd` is shown only when token prices are configured. M3 public
+  demo adds rate limits and a hard spend cap; locally the key owner controls
+  spend.
 - **Auth.** None in M0–M2; service binds localhost. If port-forwarded or
   deployed, add auth before exposing content or keys.
 
@@ -331,12 +489,19 @@ a run. No orchestration framework.
 | Provider error/timeout | Bounded retries in adapter, then HTTP 502 `ProviderFailure`; no message/retrieval trace persisted for the failed turn; server logs the cause without keys |
 | Invalid citation from model | Reject/retry (max 2 attempts); if still invalid, HTTP 502 `GroundedAnswerError` — never show or persist unvalidated citations |
 | Provider returns refusal | Persisted as a normal assistant message with `insufficient_evidence = true`, canonical refusal text, empty citations |
+| Study generation yields no valid items | One retry, then HTTP 502 `ProviderFailure`; no quiz/cards persisted |
+| Short-answer grading output invalid | One retry, then HTTP 502 `ProviderFailure`; no attempt or mastery change persisted |
+| Flashcard review before due / unknown card | 409 `NotReadyError` / 404 `NotFoundError`; no review row or FSRS change |
+| Agent budget exceeded (steps/tokens/time/tools) | Run ends `budget_exceeded` with canonical fallback message; trace + usage persisted |
+| Agent final output invalid after repair | Run ends `invalid_output` with canonical fallback; raw invalid output not persisted |
+| Agent tool errors / repeated failures | Tool error envelopes recorded; consecutive-error circuit breaker ends the loop; run still traced |
+| Provider error during agent run | Bounded adapter retry; run ends `error` with sanitized error code/message, fallback message |
 | Web cannot reach API | Library/workspace render `ApiErrorPanel` with a safe message; no blank error page |
 | URL is private/invalid or fetch fails | 422 for blocked/invalid URL before insert; source row marked `failed` with a safe error message for fetch failures (201 response) |
 | Source has no text/chunks | 422 `InputError` (empty) or 400 `NoSourcesError`/422 no ready evidence on chat |
 | Low memory | Compose limits; no local models; builds run sequentially |
 
-## 10. Deployment (M0/M1)
+## 10. Deployment (M0–M2)
 
 - `compose.yaml` defines `db` (`pgvector/pgvector:pg17`), `api` (built from
   `./backend`), `web` (built from `./web`), with healthchecks and `depends_on`
@@ -345,8 +510,9 @@ a run. No orchestration framework.
   512 MiB memory limit.
 - Compose interpolates defaults from `.env` or environment; the stack starts
   with no `.env` for local evaluation using the demo provider. `.env.example`
-  documents database, port, and BYOK provider variables; empty provider values
-  are ignored (`env_ignore_empty`) so a copied example still selects demo mode.
+  documents database, port, BYOK provider, optional M2 token-price, and
+  `SECRET_REDACTION_TERMS` variables; empty provider values are ignored
+  (`env_ignore_empty`) so a copied example still selects demo mode.
 - `api` runs `python -m app.migrate` at container start, then uvicorn on port
   8000. `web` runs Next standalone on 3000 with `API_URL=http://api:8000`.
 - Images: `api` uses `python:3.12-slim` with `uv` (frozen lock, no dev deps,
@@ -451,11 +617,63 @@ flow needs a working cited chat, while the persistence/API contract is already
 the portfolio point; restoring thread history adds cookie/conversation selection
 that is not needed to verify grounded answers. *Consequence:* reload starts a
 fresh visible thread; API history is complete via
-`GET /api/conversations/{id}`. *Revisit:* in M2 UI with explicit conversation
-selection and a cookie or query param.
+`GET /api/conversations/{id}`. *M2 outcome:* the Ask and Assistant threads stay
+client-side; the Assistant adds server-backed run history and trace reload
+(`GET .../agent/runs`). *Revisit:* explicit conversation selection plus cookie
+or query param when thread restoration becomes a real study need.
+
+**AD-015 — FSRS library with deterministic scheduling, integer ratings, and
+attempt-derived mastery.** *Why:* spaced repetition should be correct and
+reproducible without shipping a home-grown scheduler; mastery must come only
+from grade evidence. *Consequence:* `services/fsrs.py` is the only touchpoint
+for the `fsrs` library, fuzzing is disabled for test/replay determinism,
+ratings are learner integers 1–4, `reviews` records every rating and interval,
+and `concept_mastery` is recomputed in the same transaction as each attempt
+(`correct_count / attempt_count`). Agent tools cannot write mastery or ratings.
+*Revisit:* if measured review load/retention suggests tuning FSRS parameters
+or exposing per-deck settings.
+
+**AD-016 — JSON-in-text structured generation and grading with strict server
+validation and one retry.** *Why:* quiz, flashcard, grade, and agent-final
+contracts need exact server-side validation across OpenAI-compatible providers
+without provider-specific structures; extending AD-011 keeps one parsing/retry
+pattern. *Consequence:* study prompts are versioned (`m2-quiz-v1`,
+`m2-flashcards-v1`, `m2-grade-v1`, `m2-agent-v1`); outputs are parsed and
+validated against the exact evidence set/registry; invalid output is retried
+once then fails closed with no partial persistence (for agent finals, a
+terminal fallback). *Revisit:* if live structured-output/tool modes prove
+materially more reliable.
+
+**AD-017 — Agent traces store bounded, redacted summaries; raw output stays
+run-local.** *Why:* traces are part of the product (debugging, cost, portfolio
+evidence) but must not become a secret/source-text leak or an unbounded second
+copy of the corpus. *Consequence:* `tool_calls.arguments`/`result_summary` and
+`agent_steps.payload` are redacted/bounded; raw invalid model output lives only
+in memory for the repair turn; full source text is referenced by chunk ID;
+run token/cost totals count model turns, while generation-tool usage is
+recorded in tool-call summaries. *Revisit:* if trace replay/audit requires more
+fidelity or token accounting must include nested generation usage.
 
 ## 12. Open questions and revisit triggers
 
+- **Live BYOK baseline:** no provider key/model was available in the build
+  environment; both M1 and M2 committed baselines are demo-provider runs, and
+  the M2 agent eval uses the demo provider plus scripted fake-model invariants.
+  Run live baselines and a human citation/groundedness audit once a key is
+  configured in `.env`.
+- **Demo quality bounds:** the demo provider is deterministic plumbing, not a
+  quality model; quiz/card variety, short-answer grading agreement, and agent
+  task success under a live model are unmeasured. Do not read demo numbers as
+  model quality.
+- **Agent cost accounting:** run totals include model turns only; generation
+  calls made through tools (`create_quiz`, `create_flashcards`, `grade_answer`)
+  record usage in trace summaries but are not added to `agent_runs` totals.
+  Decide whether to charge nested usage once live costs are measured.
+- **Thread restoration:** Ask and Assistant visible threads remain client
+  state; server-backed run history exists for the Assistant. Revisit explicit
+  conversation selection/restoration later.
+- **FSRS calibration:** defaults are library defaults with fuzzing disabled;
+  retention tuning, per-concept scheduling, and review load are unmeasured.
 - **ANN index:** add only after measuring exact-scan latency on a realistic
   corpus; record before/after in the eval report.
 - **Worker:** add when ingestion request time or concurrency measurably harms

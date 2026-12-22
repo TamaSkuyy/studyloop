@@ -1,8 +1,9 @@
 # The Study Agent — harness contract
 
-Status: **design contract for M2** (not implemented in M0). This document is the
-source of truth for `backend/app/agent/`. If implementation needs to diverge,
-change this document and record the decision in `docs/ARCHITECTURE.md` first.
+Status: **implemented in M2 (2026-12-22)**. This document is the contract for
+`backend/app/agent/`; its as-built notes (§13) record the deltas that landed
+during implementation. If implementation needs to diverge again, change this
+document and record the decision in `docs/ARCHITECTURE.md` first.
 
 ## 1. Purpose and scope
 
@@ -300,7 +301,7 @@ The model's final output is a structured object, not free text:
 
 ```
 {
-  "kind": "grounded_answer" | "study_action" | "insufficient_evidence",
+  "kind": "grounded_answer" | "study_action" | "study_status" | "insufficient_evidence",
   "answer": "Markdown answer; inline citation markers like [chunk_id] allowed",
   "citations": ["<chunk_id>", ...],
   "actions": [{"tool": "...", "summary": "..."}]   // optional, for narration
@@ -309,14 +310,15 @@ The model's final output is a structured object, not free text:
 
 Server validation rules:
 
-1. `kind` is one of the three values; `answer` is a non-empty string within the
+1. `kind` is one of the four values; `answer` is a non-empty string within the
    response cap (default 6,000 chars).
 2. **Evidence set.** A citation is valid only if the chunk ID is in the run's
    evidence registry. IDs from another notebook, another run, or invented IDs
    are invalid.
 3. `kind = "grounded_answer"` requires at least one valid citation in
-   `citations`, and every inline marker `[<chunk_id>]` in `answer` must be a
-   valid registry ID. Every ID in `citations` must be valid.
+   `citations`, at least one inline `[<chunk_id>]` marker in `answer`, and
+   every inline marker must be listed in `citations`. Every ID in `citations`
+   must be valid; internal labels like `[E1]` are rejected.
 4. `kind = "study_action"` is allowed only if at least one write tool succeeded
    in this run; citations are optional but any provided must be valid. The
    answer reports what was created and must not claim source facts without
@@ -324,12 +326,16 @@ Server validation rules:
 5. `kind = "insufficient_evidence"` requires an honest explanation; citations
    may be empty or valid supporting chunks. The UI renders it as a refusal/
    caveat, and evals count it.
-6. On any violation, the runner sends one repair message listing the exact
+6. `kind = "study_status"` reports server-derived study state (progress, plan,
+   source list) without claiming source facts; citations are optional, but any
+   provided inline or listed IDs must be valid.
+7. On any violation, the runner sends one repair message listing the exact
    invalid IDs/rules and asks for a corrected final object. A second violation
    ends the run as `invalid_output`; the UI shows a safe error ("the assistant's
    answer could not be verified") — never the unvalidated text as an answer.
-   Raw invalid output is kept in traces for debugging only.
-7. Server attaches resolved citation metadata (source title, heading, chunk ID,
+   Raw invalid output lives only in run-local memory for the repair turn and is
+   not persisted; traces keep bounded validation error details/lengths.
+8. Server attaches resolved citation metadata (source title, heading, chunk ID,
    excerpt) to the persisted assistant message. The client renders citation
    chips and an evidence panel from that metadata, not from model text.
 
@@ -437,3 +443,51 @@ scheduler. The agent composes them; it does not reimplement them.
   matters.
 - **Streaming responses:** start non-streaming; measure perceived latency before
   adding SSE.
+
+## 13. As-built notes (M2, 2026-12-22)
+
+- **Entry points:** `app.agent.runner.run_agent_chat(conn, notebook_id,
+  message=..., conversation_id=..., provider=..., settings=...)` is called by
+  `backend/app/api/agent.py`; `GET .../agent/runs` and `GET .../agent/runs/{id}`
+  serve run summaries and trace detail via `app.agent.trace`.
+- **Prompt version:** `AGENT_PROMPT_VERSION = "m2-agent-v1"` in
+  `app/constants.py`, re-exported by `app.agent`; the system prompt and pure
+  context-assembly helpers live in `app/agent/prompts.py`.
+- **Final kinds:** `grounded_answer`, `study_action`, `study_status`,
+  `insufficient_evidence` (fourth kind added for progress/plan/source
+  reporting). Validation lives in `app/agent/citations.py` and is stricter
+  than early drafts in two places: `grounded_answer` requires an inline
+  `[chunk_id]` marker and inline markers must be listed in `citations`.
+- **Tool envelopes:** every tool returns `{ok: true, result}` or
+  `{ok: false, error: {code, message}}`; `invalid_arguments`, `not_found`,
+  `not_ready`, `permission_denied`, `too_large`, `conflict`, `internal_error`,
+  and `budget_exceeded` are handled. Rejected/over-limit calls are still
+  traced via redacted `requested_arguments`.
+- **Budgets:** enforced from `Settings` with the §4 defaults (8 model turns,
+  12 tool calls per run, 4 per turn, 60,000 tokens, 90 s run timeout, 30 s
+  provider timeout, 3 consecutive tool errors, 1 repair). Terminal fallback
+  copy is centralized in `FALLBACK_MESSAGES`.
+- **Provenance:** `grade_answer` normalizes whitespace/case and only accepts a
+  literal learner answer that appears in a user-role message of the current
+  conversation; tool output, saved notes, and synthetic text are rejected.
+- **Trace storage:** `agent_steps.payload` holds bounded/redacted summaries
+  (tool-call names/ids, finish reason, content length, validation errors,
+  final status/citations/write-tool flags); `tool_calls` holds redacted
+  arguments and bounded result summaries; raw source text is referenced by
+  chunk ID only. Run `input_tokens`/`output_tokens`/`cost_usd` count model
+  turns only; usage of generation/grading tools is recorded in tool-call
+  summaries.
+- **Demo + live providers:** the keyless demo provider implements `complete()`
+  with a deterministic tool policy (EN + ID) for tests/offline evals; live
+  tool-calling through the OpenAI-compatible adapter is unit-tested with an
+  HTTP stub and has not been run against a real provider in this environment.
+- **Tests:** `backend/tests/agent/` has pure unit tests (scripted fake
+  adapters, registry/citations/prompts/trace) and DB-backed integration tests
+  (`-m integration`) covering live routes, budgets, provenance, repairs,
+  redaction, and trace endpoints. M2 evals (`evals/m2.py`) add scenario and
+  invariant checks; live-model quality remains unmeasured.
+- **Open questions status:** tool portability stays on JSON-in-text +
+  server-validated structured final (AD-016); provenance stays verbatim
+  (normalized); grading calibration is unmeasured pending a live model;
+  history pruning remains fixed `AGENT_HISTORY_MESSAGES`; traces are kept
+  locally; responses remain non-streaming.

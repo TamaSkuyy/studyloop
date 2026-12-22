@@ -20,8 +20,8 @@ export const API_URL = (process.env.API_URL ?? "http://127.0.0.1:8100").replace(
 
 /** Metadata reads, list/create, and notebook detail. */
 const READ_TIMEOUT_MS = 10_000;
-/** Synchronous ingestion (which may call the provider) and grounded chat. */
-const LONG_TIMEOUT_MS = 120_000;
+/** Synchronous ingestion, grounded chat, and M2 generation/grading/agent runs. */
+export const LONG_TIMEOUT_MS = 120_000;
 
 const MAX_ERROR_MESSAGE_LENGTH = 600;
 
@@ -101,7 +101,7 @@ function errorMessage(payload: unknown, status: number): string {
   }
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, timeoutMs = READ_TIMEOUT_MS } = options;
 
   let response: Response;
@@ -149,7 +149,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return payload as T;
 }
 
-function asRecord(payload: unknown, what: string): Record<string, unknown> {
+export function asRecord(payload: unknown, what: string): Record<string, unknown> {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new ApiError(`The API returned an unexpected ${what} response.`, 502);
   }

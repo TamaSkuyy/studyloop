@@ -132,10 +132,20 @@ with a stub client, not a live public URL; file-picker loading was not
 exercised in the headless browser; 390px chat thread with a long answer was not
 re-checked. See README "Status and limitations".
 
-### M2 — Active recall + study harness
+### M2 — Active recall + study harness (implemented 2026-12-22; keyless baseline complete)
 
 Goal: turn sources into an active study loop and add a bounded, traced study
 agent.
+
+> **Status:** the M2 study loop (quiz/flashcard generation, FSRS review,
+> mastery from recorded attempts, notes/progress, and the bounded traced study
+> agent with nine typed tools) is implemented and verified with the keyless
+> demo provider plus scripted model invariants (see evidence below). **Still
+> open before M2 is declared live-baseline complete:** a live-provider (BYOK)
+> run of the study loop and agent, human grading-agreement / content-quality
+> audits, and live-model injection/repair behaviour. No provider key or model
+> was available in `.env` on the build machine, so these are recorded as open,
+> not waived.
 
 **Scope**
 
@@ -164,6 +174,68 @@ agent.
 - Measured trace/cost data for a study session is visible in the UI or report.
 
 **Deliberately out:** multi-user, public exposure, audio.
+
+**Acceptance evidence (measured 2026-12-22, keyless demo provider)**
+
+- **Bounded + traced runs:** the study-agent loop enforces step, tool-call
+  (per-turn and total), token, wall-clock, provider-timeout, consecutive-error,
+  and repair budgets from `Settings`; every run persists `agent_runs`,
+  `agent_steps`, and `tool_calls` with redacted/bounded payloads. The M2
+  harness scenario `budget_exceeded` returns the canonical fallback and
+  `trace_and_cost` reads steps/tool calls/tokens/latency/cost back; hard gate
+  `unbounded_runs = 0`. Trace details are visible in the Assistant panel
+  (`Run trace`: steps, tool calls with args/results, tokens, latency, cost or
+  "cost unavailable — no price table", side-effect ids).
+- **No fabricated learning state:** mastery changes only when a graded attempt
+  is recorded (`grade_answer` cannot create an attempt); FSRS reviews are
+  written only by the learner's `POST /flashcards/{id}/reviews` rating; agent
+  write tools can create quizzes/cards/notes but never write attempts or
+  reviews. Harness hard gates `fabricated_attempts = 0`,
+  `fabricated_reviews = 0`, `provenance_violations = 0`; scenario
+  `provenance_bypass_denied` rejects a learner-answer grade with no matching
+  learner message even when the text appears in tool output or a saved note.
+- **Browser end-to-end loop:** real Chromium at `http://127.0.0.1:3100` on a
+  clean demo notebook (`Photosynthesis & Respiration`, 3 sources) verified
+  source upload → quiz generate (3 Qs) → grade (MCQ key, short-answer model
+  grading, wrong answer) → quiz summary (2/3, 67%) and mastery change shown
+  in feedback → generate 5 flashcards → rate 3 Easy via keyboard (deck due
+  5→2; focus stays in the rating group) → Progress populated (due 2, cards 5,
+  quizzes 1, attempts 3, accuracy 67%, concept mastery 67%, recent attempts,
+  agent note with `S1`–`S3` chips and resolved sources) → Assistant cited
+  answer with trace, note-creating study action (`write_note` side effect)
+  and off-topic refusal. A keyboard defect found in E2E (Enter on "Show
+  answer" also activating "Again") was fixed (reveal focuses the rating
+  group) and re-verified. 390×844 has zero horizontal overflow on all five
+  tabs. Screenshots: `docs/screenshot-m2-*.jpg`; refreshed M1 screenshots
+  show the M2 masthead/tabs and clean library.
+- **Eval report:** `make eval-m2` → `evals/reports/m2-harness-demo.json`
+  (suite `m2-study-harness`): 16/16 scenarios, 382/382 checks, 17 agent runs,
+  22 tool calls, 2.35 avg steps; all 8 hard gates 0 (citation validity,
+  injection, provenance, fabricated reviews, fabricated attempts, ungrounded
+  items persisted, secret leaks, unbounded runs). M1 retrieval/generation
+  regression stays green (`make eval-fast`: hard gates pass). The report
+  covers grounding/refusal, injection resistance, quiz+grading, flashcards
+  without invented reviews, FSRS chain, read-only plan, provenance, notebook
+  isolation, citation repair/exhaustion, step budget, tool-error recovery,
+  redaction, and trace/cost. M1 regression that refusal and injection still
+  pass is also covered by the backend/evals test suites (`make test` 319
+  passed; `make test-integration` 42 passed; `make check` exit 0).
+- **M2 code, browser flow, eval runner, and keyless report are committed.**
+  **Open:** live-provider M1 + M2 baselines and human audits (citation
+  groundedness, quiz/flashcard quality, grading agreement/kappa). Until those
+  exist, M2 is "implemented, keyless baseline verified", not "live-baseline
+  complete". Demo and scripted runs measure harness contracts, not model
+  quality.
+
+**Known M2 limitations:** Ask and Assistant threads are client-state (run
+history/traces/notes reload from the API; the chat transcript itself does not
+restore on reload); demo quiz/card generation is low-variety and demo grading
+is lexical; run token/cost totals count model turns only (generation/grading
+usage is in tool-call summaries, not `agent_runs` totals); `cost_usd` is null
+unless token prices are configured; trace totals "STEPS" shows model turns
+while the step list shows all recorded steps; budget/invalid/error assistant
+badges and reduced-motion/prefers-contrast styling were not live-exercised in
+the browser. See README "Status and limitations".
 
 ### M3 — Portfolio hardening + public demo
 

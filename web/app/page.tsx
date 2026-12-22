@@ -37,7 +37,7 @@ export default async function HomePage() {
 
       <main id="main">
         <section className="hero hero-compact" aria-labelledby="hero-heading">
-          <p className="eyebrow">Grounded Retrieval Workspace</p>
+          <p className="eyebrow">The Grounded Study Loop</p>
           <h1 id="hero-heading">
             Study, with the{" "}
             <span className="hero-em">
@@ -45,9 +45,11 @@ export default async function HomePage() {
             </span>
           </h1>
           <p className="lede">
-            Collect the notes and pages you are studying, ask questions in your own words, and get
-            answers that cite the exact chunks they used — or a refusal when the evidence is not
-            there.
+            Collect the notes and pages you are studying, then ask questions that cite the exact
+            chunks they used — or a refusal when the evidence is not there. Turn the same sources
+            into quizzes and flashcards, review with spaced repetition, and track mastery from
+            your own answers. The study assistant plans reviews and drafts study material, but
+            never invents ratings or attempts.
           </p>
           {meta ? (
             <p className="provider-line">

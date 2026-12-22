@@ -47,6 +47,7 @@ def source_dict(row: dict[str, Any]) -> dict[str, Any]:
 def message_dict(row: dict[str, Any]) -> dict[str, Any]:
     citations = row.get("citations")
     usage = row.get("usage")
+    agent_run_id = row.get("agent_run_id")
     return {
         "id": str(row["id"]),
         "role": row["role"],
@@ -58,6 +59,8 @@ def message_dict(row: dict[str, Any]) -> dict[str, Any]:
         "prompt_version": row.get("prompt_version"),
         "latency_ms": row.get("latency_ms"),
         "usage": usage if isinstance(usage, dict) else None,
+        "kind": row.get("kind"),
+        "agent_run_id": str(agent_run_id) if agent_run_id is not None else None,
     }
 
 

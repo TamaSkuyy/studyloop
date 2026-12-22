@@ -33,9 +33,25 @@ class NoSourcesError(InputError):
     status_code = 422
 
 
+class ConflictError(ServiceError):
+    status_code = 409
+
+
+class NotReadyError(ServiceError):
+    status_code = 409
+
+
 class ProviderFailure(ServiceError):
     status_code = 502
 
 
 class GroundedAnswerError(ServiceError):
     status_code = 502
+
+
+class InvalidStudyOutput(ValueError):
+    """A model response for study material or grading failed validation.
+
+    Internal only: generation and grading catch this to retry once and then
+    raise ``ProviderFailure``. It never maps directly to an HTTP response.
+    """

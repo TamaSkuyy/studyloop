@@ -28,7 +28,8 @@ async def get_conversation(conn: AsyncConnection, conversation_id: str | UUID) -
     cursor = await conn.execute(
         """
         SELECT id, role, content, citations, insufficient_evidence,
-               model, prompt_version, latency_ms, usage, created_at
+               model, prompt_version, latency_ms, usage, kind, agent_run_id,
+               created_at
         FROM messages
         WHERE conversation_id = %s
         ORDER BY seq ASC, id ASC

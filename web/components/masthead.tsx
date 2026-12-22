@@ -5,7 +5,7 @@ import Link from "next/link";
  * The wordmark links home so every page has one obvious way back to the library.
  */
 export function Masthead({
-  milestone = "M1 · Grounded Retrieval",
+  milestone = "M2 · Study Loop",
 }: {
   milestone?: string;
 }) {

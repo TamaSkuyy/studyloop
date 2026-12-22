@@ -3,13 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import time
 from collections.abc import Awaitable, Callable, Sequence
+from typing import Any
 
 import httpx
 
-from app.providers.base import ChatMessage, ChatResult, EmbeddingResult, ProviderError
+from app.providers.base import (
+    ChatMessage,
+    ChatResult,
+    EmbeddingResult,
+    ModelTurn,
+    ProviderError,
+    ToolCallRequest,
+    ToolDefinition,
+)
 
 RETRYABLE_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
 DEFAULT_CHAT_BASE_URL = "https://api.openai.com/v1"
@@ -59,6 +69,63 @@ def _clean_usage(raw: object) -> dict[str, int]:
         if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
             usage[key] = value
     return usage
+
+
+def _usage_from_response(raw: object) -> dict[str, int]:
+    """Map provider usage names to the agent loop's input/output token fields."""
+
+    cleaned = _clean_usage(raw)
+    usage: dict[str, int] = {}
+    input_tokens = cleaned.get("input_tokens", cleaned.get("prompt_tokens"))
+    output_tokens = cleaned.get("output_tokens", cleaned.get("completion_tokens"))
+    if input_tokens is not None:
+        usage["input_tokens"] = input_tokens
+    if output_tokens is not None:
+        usage["output_tokens"] = output_tokens
+    total_tokens = cleaned.get("total_tokens")
+    if total_tokens is None and input_tokens is not None and output_tokens is not None:
+        total_tokens = input_tokens + output_tokens
+    if total_tokens is not None:
+        usage["total_tokens"] = total_tokens
+    return usage
+
+
+def _parse_tool_calls(raw: object) -> tuple[ToolCallRequest, ...]:
+    """Parse OpenAI ``message.tool_calls`` into provider-neutral tool requests.
+
+    ``arguments`` stays a JSON string: valid JSON text is passed through as the
+    provider sent it, and malformed text is kept raw so tool-argument
+    validation can report ``invalid_arguments`` instead of the provider layer
+    silently dropping the call.
+    """
+
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ProviderError("Chat provider returned an unexpected response shape.")
+    calls: list[ToolCallRequest] = []
+    for index, entry in enumerate(raw, 1):
+        if not isinstance(entry, dict):
+            raise ProviderError("Chat provider returned an unexpected response shape.")
+        function = entry.get("function")
+        if not isinstance(function, dict):
+            raise ProviderError("Chat provider returned an unexpected response shape.")
+        name = function.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise ProviderError("Chat provider returned an unexpected response shape.")
+        raw_id = entry.get("id")
+        call_id = raw_id.strip() if isinstance(raw_id, str) and raw_id.strip() else f"call_{index}"
+        arguments = function.get("arguments")
+        if arguments is None:
+            arguments_text = "{}"
+        elif isinstance(arguments, str):
+            arguments_text = arguments
+        elif isinstance(arguments, dict):
+            arguments_text = json.dumps(arguments, ensure_ascii=False)
+        else:
+            raise ProviderError("Chat provider returned an unexpected response shape.")
+        calls.append(ToolCallRequest(id=call_id, name=name.strip(), arguments=arguments_text))
+    return tuple(calls)
 
 
 def _clean_base_url(url: str) -> str:
@@ -169,6 +236,63 @@ class OpenAICompatibleProvider:
         usage = _clean_usage(data.get("usage") if isinstance(data, dict) else None)
         latency_ms = int((time.perf_counter() - started) * 1000)
         return ChatResult(content=content, model=model, usage=usage, latency_ms=latency_ms)
+
+    async def complete(
+        self,
+        messages: Sequence[dict[str, Any]],
+        tools: Sequence[ToolDefinition],
+        *,
+        max_output_tokens: int | None = None,
+    ) -> ModelTurn:
+        """Run one tool-capable model turn against ``/chat/completions``."""
+
+        started = time.perf_counter()
+        payload: dict[str, object] = {
+            "model": self.chat_model,
+            "messages": list(messages),
+        }
+        if tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.parameters,
+                    },
+                }
+                for tool in tools
+            ]
+            payload["tool_choice"] = "auto"
+        if max_output_tokens is not None:
+            payload["max_tokens"] = max_output_tokens
+        payload["temperature"] = 0
+        data = await self._post_json(self._chat_url, self._chat_api_key, payload, "Chat provider")
+        if not isinstance(data, dict):
+            raise ProviderError("Chat provider returned an unexpected response shape.")
+        choices = data.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ProviderError("Chat provider returned an unexpected response shape.")
+        choice = choices[0]
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            raise ProviderError("Chat provider returned an unexpected response shape.")
+        content = message.get("content")
+        if content is not None and not isinstance(content, str):
+            raise ProviderError("Chat provider returned an unexpected response shape.")
+        tool_calls = _parse_tool_calls(message.get("tool_calls"))
+        finish_reason = choice.get("finish_reason")
+        model_value = data.get("model")
+        model = model_value if isinstance(model_value, str) and model_value else self.chat_model
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        return ModelTurn(
+            content=content,
+            tool_calls=tool_calls,
+            model=model,
+            usage=_usage_from_response(data.get("usage")),
+            latency_ms=latency_ms,
+            finish_reason=finish_reason if isinstance(finish_reason, str) else None,
+        )
 
     async def embed(self, texts: Sequence[str]) -> EmbeddingResult:
         started = time.perf_counter()
