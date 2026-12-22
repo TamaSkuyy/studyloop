@@ -1,0 +1,13 @@
+{
+  "name": "demo-hybrid",
+  "description": "Keyless demo-provider hybrid baseline (pgvector cosine + Postgres full-text, RRF k=60).",
+  "provider": "demo",
+  "retrieval": {
+    "mode": "hybrid",
+    "vector_k": 10,
+    "lexical_k": 10,
+    "rrf_k": 60,
+    "evidence_k": 6
+  },
+  "metric_k": 10
+}

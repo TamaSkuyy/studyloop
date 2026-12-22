@@ -32,7 +32,7 @@ def test_health_ok_when_database_answers() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "checks": {"database": "ok"},
     }
 
@@ -42,7 +42,7 @@ def test_health_degraded_with_503_when_database_fails() -> None:
     assert response.status_code == 503
     assert response.json() == {
         "status": "degraded",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "checks": {"database": "error"},
     }
 

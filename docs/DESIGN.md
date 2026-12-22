@@ -167,6 +167,47 @@ long body copy uses `text-wrap: pretty`. No fonts are fetched over the network.
 - **Skip link:** off-screen until focused, then a carmine-outlined ink chip at
   the top-left; jumps to `<main id="main">`.
 
+### M1 additions (library + workspace)
+
+- **Library:** same masthead/hero language, compact (`hero-compact`, stamp
+  `M1 · GROUNDED RETRIEVAL`); two-column grid of flat sheets: "New Notebook"
+  form + "Your Notebooks" list. Notebook rows are paper-colored rows with a
+  linked serif title, mono meta (`n sources · Updated …`), a green readiness
+  stamp, and an ink-outlined "Open notebook →" button. Empty state is an Ivory
+  Buff inset with a carmine left rule.
+- **Workspace:** header row with back link, serif notebook title, provider
+  stamp, mono metadata; two columns: Sources sheet (add-source form + source
+  list) and Ask sheet (provider note, conversation toolbar, chat thread,
+  question textarea). `workspace-grid` stacks at 820px; source list and chat
+  are separate sheets so long sources never push the question box.
+- **Forms:** labels are sans semibold; inputs are `--card` sheets with 1px
+  `--line-strong` border, 4px radius, ink focus ring (`:focus-visible`), file
+  input styled with an ink-outlined picker; hints in muted mono-adjacent text;
+  submit buttons are ink fills with paper text (`button-primary`), "Ask" uses a
+  quiet outlined button. Every action has an inline `form-message` in
+  ok/warn/error colors (icon-free text + stamp dot, not color-alone).
+- **Chat thread:** each turn is a flat sheet (`--card`) with a label row
+  (`You asked` / `StudyLoop`), serif question, sans answer body, inline
+  carmine `[E1]` citation chips (underlined, anchor targets), and a citations
+  list of `--paper` rows with a 3px carmine left rule: `E1 — Source · heading
+  (chunk n)` + snippet. Refusals show an `INSUFFICIENT EVIDENCE` stamp, the
+  canonical refusal text, and no citations. Metadata line (`n chunks retrieved ·
+  hybrid · provider`).
+- **Stamps:** rectangular, 2px radius, mono uppercase, 5px square dot. Green =
+  healthy/ready/cited; Hay's Russet = provider/warning/insufficient evidence or
+  degraded; red = error; ink = neutral (`M1 · …`, `Demo provider` is russet).
+  Stamps never rely on color alone: each carries a word.
+- **Error panel:** `ApiErrorPanel` uses the red soft tint + red left rule +
+  `error-panel-message`; actions offer retry/back. It uses the server's safe
+  `detail` text, never stack traces or secrets.
+- **Provider disclosure:** on the library hero and above the chat, the demo
+  provider is stated in a russet note (`Demo provider (no API key): extractive
+  answers; citations are still validated.`). This is a trust element, not
+  decoration.
+- The status page from M0 is retired; its components (stack status sheet,
+  margin-note panel, ticks, step tags, swatches) remain in `globals.css` as the
+  design system and visual history (`docs/screenshot-m0.jpg`).
+
 ## Accessibility and states
 
 Measured with a WCAG 2.x relative-luminance script (2026-12-21):
@@ -213,6 +254,23 @@ States:
 - `color-scheme: light` and `theme-color: #f5ecc2` are declared in the layout
   viewport export.
 
+M1 state coverage (same tokens, no new colors):
+
+- **Workspace healthy:** sources form + list with READY stamps; chat empty
+  state; provider note; ask form enabled.
+- **Cited answer:** carmine `[E1]` chip, citation card with chunk snippet and
+  rank meta; form status "Answer ready with 1 citation."
+- **Insufficient evidence / refusal:** russet `INSUFFICIENT EVIDENCE` stamp,
+  refusal text, no citation chips, "No citations." status.
+- **Form validation / API error:** inline error message in the form; workspace
+  load failures show `ApiErrorPanel` (subagent stub-runtime check; not re-run
+  against a degraded live M1 stack).
+- **Mobile 390px:** library header/hero and workspace header/source sheet top
+  checked in a 390px iframe; text wraps without horizontal overflow. Long chat
+  answers at 390px were not re-checked.
+- **Focus:** global `:focus-visible` ring applies to inputs, buttons, links,
+  chips; skip link verified in M0; no interactive element relies on hover only.
+
 ## Verification
 
 - `pnpm typecheck` and `pnpm build` pass in `web/` (Next.js 16.5.3) — measured
@@ -222,6 +280,13 @@ States:
   focus outline; page checked at 390px width inside a mobile viewport for
   wrapping and stamp stacking.
 - Screenshot: `docs/screenshot-m0.jpg` (M0 healthy page, 1280×800).
+- M1 (2026-12-22): `pnpm typecheck` and `pnpm build` pass; Compose stack built
+  and ran with `make smoke` passing; browser (Chromium 1280×800) verified
+  create notebook → add Markdown source → cited answer → refusal, plus a real
+  API prompt-injection query returning a refusal with no marker leak. Library
+  and workspace screenshots: `docs/screenshot-m1-home.jpg`,
+  `docs/screenshot-m1-workspace.jpg`. 390px header/workspace wrap checked via
+  an iframe preview wrapper.
 - Final Compose check from `/home/sekuyy/project/studyloop`:
   `docker compose up -d --build web` rebuilt the image and recreated
   `studyloop-web-1`; `make smoke` passed (`API live`, `API ready`, `Web page...
@@ -237,8 +302,12 @@ States:
   across machines; the seal's `S` is rendered as SVG `<text>` with that stack.
   If pixel-identical branding is needed later, convert the `S` to an outline
   path.
-- **Only the status page exists.** Buttons, inputs, dialogs, tables, and
-  long-form reading views are not designed yet; these rules and tokens are the
-  starting point for M1/M2, not a finished component library.
+- **M1 pages only.** Library and workspace exist; quiz/review/progress/agent
+  screens, dialogs, and data tables are M2 work. The conversation thread does
+  not restore on reload (client-state thread; API history exists); this is an
+  M1 limitation recorded in README.
+- **Form controls** (textarea, select, file input, buttons) use the same tokens
+  but have only been visually checked in Chrome/Chromium on Linux; Safari and
+  Firefox behavior (especially file-input styling) is unverified.
 - The 1933–34 printed swatches were not physically inspected; hex values are
   wscolors.com's digital readings.

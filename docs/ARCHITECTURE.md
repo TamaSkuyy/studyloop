@@ -101,17 +101,34 @@ Design notes:
 - **Cascades** express ownership: deleting a notebook removes its sources,
   chunks, and embeddings.
 
-### 3.2 Planned tables (M1/M2 — not created yet)
+### 3.2 M1 tables (implemented in `0002_retrieval_chat.sql`)
 
-Exact shapes are settled in the milestone that adds them, with a migration and
-an update to this section. Direction only:
+- `conversations` — `id uuid pk`, `notebook_id uuid not null` → notebooks
+  cascade, `title text not null`, `created_at`, `updated_at`; index on
+  `(notebook_id, updated_at desc)`.
+- `messages` — `id uuid pk`, `conversation_id uuid not null` → conversations
+  cascade, `role text check in ('user','assistant')`, `content text not null`,
+  `citations jsonb not null default '[]'`, `insufficient_evidence boolean not
+  null default false`, `model text`, `prompt_version text`, `latency_ms
+  integer`, `usage jsonb`, `created_at`; index `(conversation_id, created_at)`.
+  `0004_message_sequence.sql` adds a monotonic `sequence` so message order is
+  stable within a conversation even when timestamps tie.
+- `retrieval_runs` — `id uuid pk`, `conversation_id uuid` → cascade,
+  `message_id uuid` → set null, `notebook_id uuid` → cascade, `query text`,
+  `config jsonb` (retrieval config + embedding model/dimensions + prompt
+  version), `retrieved jsonb` (chunk IDs, evidence IDs, ranks, scores),
+  `latency_ms integer`, `created_at`; indexes on conversation and message.
+- `0003_optional_source_origin.sql` makes `sources.origin` nullable for pasted
+  notes (URL sources still record the final URL as origin).
 
-- M1: `conversations`, `messages` (role, content, citations as validated chunk
-  IDs, model, prompt version, timings, usage), `retrieval_runs` (query, config,
-  retrieved chunk IDs and ranks/scores) for tracing and evals.
-- M2: `quizzes`, `quiz_questions`, `quiz_options`, `attempts`, `concepts`,
-  `concept_mastery`, `flashcards`, `reviews` (FSRS state and rating history),
-  `notes`, `agent_runs`, `agent_steps`, `tool_calls`.
+`chunk_embeddings.embedding` is deliberately an untyped `vector`: dimensions are
+recorded per model, and retrieval filters `model` + `dimensions` and adds
+`CAST(... AS vector(dim))` with a validated integer. This avoids tying the
+schema to one provider's dimension.
+
+M2 tables remain planned: `quizzes`, `quiz_questions`, `quiz_options`,
+`attempts`, `concepts`, `concept_mastery`, `flashcards`, `reviews` (FSRS state
+and rating history), `notes`, `agent_runs`, `agent_steps`, `tool_calls`.
 
 ### 3.3 Migration policy
 
@@ -129,88 +146,146 @@ an update to this section. Direction only:
 ```
 backend/
   app/
-    config.py      pydantic-settings; reads .env in repo root when present,
-                   environment wins; exposes database_url, api_port
-    db.py          Database(psycopg AsyncConnectionPool); open/close/ping
-    main.py        create_app(settings=None); lifespan; routers
-    api/health.py  GET /api/health/live, GET /api/health
-    migrate.py     migration runner (python -m app.migrate)
-    agent/         reserved: M2 study harness (docs/AGENT.md)
-  migrations/      append-only SQL
-  tests/           offline unit tests; integration tests gated by env var
+    config.py       pydantic-settings; .env in repo root when present, env wins;
+                    database_url, provider settings (SecretStr keys), retrieval
+                    defaults, provider_mode, request_limits
+    constants.py    REFUSAL_MESSAGE
+    errors.py       ServiceError + NotFound/Input/PayloadTooLarge/NoSources/
+                    ProviderFailure/GroundedAnswerError → status mapping
+    db.py           Database(psycopg AsyncConnectionPool); open/close/ping,
+                    row-dict connections, transaction helper
+    main.py         create_app(settings=None); lifespan builds provider + db;
+                    routers; ServiceError → {"detail": ...}
+    migrate.py      migration runner (python -m app.migrate)
+    providers/      base.py (ChatMessage/ChatResult/EmbeddingResult,
+                    ProviderError, Provider protocol), demo.py (keyless
+                    deterministic provider), openai_compatible.py (HTTP adapter,
+                    retries, batching, usage), factory.py (auto|demo|openai)
+    rag/            text.py (normalize, HTML extraction), chunking.py
+                    (markdown-char-v1), fetch.py (URL validation/SSRF + size
+                    caps + redirects), prompt.py (m1-grounded-v1 + evidence
+                    blocks + canary), citations.py (parse + server validation),
+                    retrieval.py (vector + lexical SQL, RRF)
+    api/            health.py, meta.py, notebooks.py, sources.py, chat.py,
+                    conversations.py, deps.py, schemas.py
+    services/       notebooks.py, ingest.py, chat.py, conversations.py,
+                    serializers.py
+    agent/          reserved: M2 study harness (docs/AGENT.md)
+  migrations/       0001 init, 0002 retrieval/chat, 0003 origin nullable,
+                    0004 message_sequence
+  tests/            offline unit tests; integration tests gated by env var
 ```
 
-Planned M1 additions (each a bounded module, not a layer):
-
-- `providers/` — the only place that calls an LLM/embedding endpoint. Chat and
-  embedding clients, retries with limits, timeout, usage accounting. No
-  vendor-specific calls elsewhere.
-- `rag/` — extraction, chunking, embedding batch, hybrid retrieval, reciprocal
-  rank fusion, citation validation helpers.
-- `api/` — notebooks, sources, chat endpoints; route handlers stay thin and
-  delegate to `rag/` and `providers/`.
+The dependency direction is one-way: routes → services → `rag/` + `providers/`
++ `db.py`. `providers/` is the only place that calls an LLM/embedding HTTP
+endpoint; no vendor-specific calls appear elsewhere.
 
 Health contract (implemented):
 
 - `GET /api/health/live` → `200 {"status": "ok"}` — process is alive; does not
   touch the database.
-- `GET /api/health` → `200 {"status": "ok", "version": "0.1.0", "checks": {"database": "ok"}}`
-  when the database answers `SELECT 1`; `503 {"status": "degraded", "version": "0.1.0", "checks": {"database": "error"}}`
+- `GET /api/health` → `200 {"status": "ok", "version": "0.2.0", "checks": {"database": "ok"}}`
+  when the database answers `SELECT 1`; `503 {"status": "degraded", "version": "0.2.0", "checks": {"database": "error"}}`
   when it does not. The readiness endpoint never leaks the database URL or
   credentials.
 
-Error handling direction: status codes are meaningful (400 invalid input, 404
-missing resource, 409 conflict, 413 too large, 422 validation, 503 dependency
-unavailable). Provider failures fail closed; no answer is returned as grounded
-if validation did not complete. Detailed failure messages stay in server logs
-and traces, not in responses.
+Error handling: status codes are meaningful (404 missing resource, 413 payload
+too large, 422 validation/no evidence, 502 provider or grounded-answer failure,
+503 dependency unavailable). Provider failures fail closed; no answer is
+returned as grounded if validation did not complete. Details stay in server
+logs and traces; responses carry a short `detail` message and never keys.
 
 ## 5. Frontend structure
 
 ```
 web/
-  app/layout.tsx       metadata, shell
-  app/page.tsx         M0 status page (SSR health check)
-  app/globals.css      design tokens and layout
-  next.config.ts       output: "standalone"
+  app/layout.tsx              metadata, viewport (theme-color, color-scheme),
+                              skip link, shell
+  app/page.tsx                M1 notebook library + create form (server)
+  app/actions.ts              server actions (create notebook, add source, ask)
+  app/notebooks/[id]/page.tsx workspace (sources + chat, SSR initial data)
+  app/notebooks/[id]/not-found.tsx
+  app/globals.css             Seal & Paper tokens + layout
+  components/                 masthead, notebook-list, create-notebook-form,
+                              source-form, source-list, chat-panel,
+                              answer-content, api-error-panel, stamps, icons
+  lib/                        api client (server-only), types, formatting
+  next.config.ts              output: "standalone"
 ```
 
 - Server components fetch the API; `API_URL` is a runtime env var in Compose
   (`http://api:8000`). Local dev defaults to `http://127.0.0.1:8100`.
-- The M0 page reports three states honestly: API reachable + DB ok, API
-  reachable + DB degraded (HTTP 503), and API unreachable.
-- Planned M1 screens: notebook list/create, notebook workspace (sources,
-  grounded chat with citations), and an evidence panel showing cited chunks.
-- Planned M2 screens: quiz flow, review session, progress/mastery view, agent
+- M1 screens: notebook library/create; notebook workspace with source list,
+  add-source form (Markdown/text/URL, optional client-side file load), and
+  grounded chat with citation cards and an `INSUFFICIENT EVIDENCE` state.
+- Mutations go through server actions; provider keys never reach the browser.
+  Errors render an `ApiErrorPanel` with the server's safe `detail` message.
+- The chat thread is client component state for M1: the API persists
+  conversations/messages/retrieval traces and serves
+  `GET /api/conversations/{id}`, but reloading the workspace starts a fresh
+  visible thread. Thread restoration is an M2 UI item.
+- M2 screens (planned): quiz flow, review session, progress/mastery view, agent
   activity trace and cost/latency.
-- UI is deliberately plain in M0: one page, no external fonts, no UI framework.
-  Visual polish is an M3 deliverable once the core loop exists.
+- Visual system: `docs/DESIGN.md` (Seal & Paper; Wada Sanzo palette; flat
+  sheets, stamps, no shadows/gradients/webfonts).
 
-## 6. Retrieval and generation (planned M1)
+## 6. Retrieval and generation (implemented M1)
 
-Starting configuration, to be measured against the golden set before tuning:
+Implemented defaults, measured against the golden set in `evals/reports/`:
 
-- **Chunking.** Structure-aware Markdown splitting with a target of roughly
-  400–800 tokens and small overlap; headings kept as metadata and in text.
-  Configurable size/overlap for experiment E1.
-- **Embeddings.** Configurable OpenAI-compatible embedding model via the
-  adapter; dimensions recorded; batch ingestion with retry; store vectors per
-  chunk and model.
-- **Hybrid retrieval.** Vector top-k by cosine distance and lexical top-k by
-  full-text rank, combined with reciprocal rank fusion (`k = 60`). Default
-  retrieval depth is a config value recorded in eval reports. Optional rerank
-  only if experiment E3 shows a recall gain worth the latency/cost.
-- **Grounded answer contract.** Evidence chunks are passed to the model as
-  labelled, delimited blocks (`<source id="E1" ...>`). The model returns an
-  answer with evidence IDs. The server maps IDs to stored chunk IDs, validates
-  every citation, and rejects or retries any unknown citation. If retrieval
-  evidence is insufficient, the model must return the refusal form, which is a
-  first-class response and is counted in evaluations.
+- **Chunking (`markdown-char-v1`).** Markdown split by headings (levels 1–4
+  outside fenced code); each section is windowed at `MAX_CHUNK_CHARS = 3000`
+  characters with `OVERLAP_CHARS = 200`; heading path becomes `heading`
+  metadata and is prepended to chunk text. Character-based, not token-based:
+  deterministic and dependency-free for M1, with token-accurate sizing left to
+  experiment E1. `CHUNKER_VERSION` is recorded in source metadata and reports.
+- **Embeddings.** Provider adapter embeds in batches (64 for the
+  OpenAI-compatible adapter) with retry and timeout; `model` + `dimensions` are
+  stored per chunk; query embedding uses the same model/dimensions recorded in
+  retrieval config. Text sources cap at 1,000,000 characters; URL fetches cap
+  at 1,000,000 bytes and 3 redirects with SSRF validation.
+- **Hybrid retrieval.** Vector top-k by cosine over exact scan
+  (`vector_k = 10`), lexical top-k by Postgres full-text over
+  `to_tsvector('simple', chunk_text)` (`lexical_k = 10`), fused with reciprocal
+  rank fusion (`rrf_k = 60`; score `1/(k + rank)`, deduped per leg, deterministic
+  tie-break by chunk ID). `evidence_k = 6` labels the prompt blocks
+  `E1..E6`; eval retrieval metrics request `evidence_k = max(10, evidence_k)`
+  for Recall@10. All values are recorded per run. ANN index is not added:
+  exact scan is measured and adequate on the corpus.
+- **Grounded answer contract (`m1-grounded-v1`).** Evidence blocks are
+  labelled, HTML-escaped `<source id="E1" title="..." heading="...">` blocks;
+  the system prompt declares evidence untrusted data, requires JSON
+  `{"answer": "... [E#]", "insufficient_evidence": bool}`, and includes a
+  prompt-version canary for leak detection. The provider is called
+  non-streaming, temperature 0, with JSON-object response mode in the
+  OpenAI-compatible adapter.
+- **Validation & retry.** `parse_model_output` accepts raw or fenced JSON with
+  exactly the two contract fields; `validate_citations` maps `[E#]` markers to
+  the retrieved stored chunk IDs and rejects unknown markers/empty answers. Up
+  to 2 attempts; on failure the API returns 502 and never persists a grounded
+  answer. Refusal (`insufficient_evidence: true`) returns the canonical
+  `REFUSAL_MESSAGE`, no citations, and is persisted/traced.
+- **Persistence.** In one transaction: conversation (title = first 80 chars of
+  the question when new), user message, assistant message (model,
+  prompt_version, latency, usage), retrieval run (query, config, retrieved
+  chunks with evidence IDs/ranks/scores). Citation payloads carry
+  `evidence_id`, `chunk_id`, `source_id`, `source_title`, `heading`, `ordinal`,
+  and a 240-char snippet.
+- **Keyless demo provider.** Default when no provider env vars are set:
+  `demo-extractive-v1` answers by extracting overlapping text from evidence
+  blocks; `demo-hash-v1` embeds hashed lexical n-grams (384 dims). It exists for
+  offline tests, reproducible baselines, and a zero-cost first run; it is not a
+  quality model and is always labelled `Demo Provider` in the UI.
+- **BYOK adapter.** `providers/openai_compatible.py` calls any OpenAI-compatible
+  `/chat/completions` and `/embeddings`; keys are `SecretStr`, redacted from
+  errors; 2 retries on 429/5xx/timeouts; usage parsed. Unit-tested with a
+  scripted HTTP stub; not yet run against a live endpoint in this environment.
 - **Refusal is a feature.** False confidence is worse than "not enough evidence
   in your sources". The refusal policy, prompt version, and retry budget are
-  configurable and recorded per message.
-- **Provider prompts** live in code with a `prompt_version` constant; changing
-  them requires an eval rerun (see `docs/EVALUATION.md`).
+  recorded per message.
+- **Provider prompts** live in `backend/app/rag/prompt.py` with
+  `PROMPT_VERSION = "m1-grounded-v1"`; changing them requires an eval rerun
+  (see `docs/EVALUATION.md`).
 
 ## 7. Study agent (planned M2)
 
@@ -251,21 +326,33 @@ a run. No orchestration framework.
 
 | Failure | Behaviour |
 | --- | --- |
-| Database down | `/api/health` returns 503; web shows degraded state; readiness fails so Compose/orchestrator can restart. `/api/health/live` still 200 |
+| Database down | `/api/health` returns 503; web workspace shows an API error panel; readiness fails so Compose/orchestrator can restart. `/api/health/live` still 200 |
 | Migration error | API container exits at start; no serving on half-migrated schema |
-| Provider error/timeout | Bounded retries, then a clear error response; no partial answer marked grounded; trace records the failure |
-| Invalid citation from model | Reject/retry within budget; if still invalid, return an error or refusal — never show unvalidated citations |
-| Web cannot reach API | Page renders with "API unreachable" state, not a blank error |
+| Provider error/timeout | Bounded retries in adapter, then HTTP 502 `ProviderFailure`; no message/retrieval trace persisted for the failed turn; server logs the cause without keys |
+| Invalid citation from model | Reject/retry (max 2 attempts); if still invalid, HTTP 502 `GroundedAnswerError` — never show or persist unvalidated citations |
+| Provider returns refusal | Persisted as a normal assistant message with `insufficient_evidence = true`, canonical refusal text, empty citations |
+| Web cannot reach API | Library/workspace render `ApiErrorPanel` with a safe message; no blank error page |
+| URL is private/invalid or fetch fails | 422 for blocked/invalid URL before insert; source row marked `failed` with a safe error message for fetch failures (201 response) |
+| Source has no text/chunks | 422 `InputError` (empty) or 400 `NoSourcesError`/422 no ready evidence on chat |
 | Low memory | Compose limits; no local models; builds run sequentially |
 
-## 10. Deployment (M0)
+## 10. Deployment (M0/M1)
 
 - `compose.yaml` defines `db` (`pgvector/pgvector:pg17`), `api` (built from
   `./backend`), `web` (built from `./web`), with healthchecks and `depends_on`
   conditions. Host ports: `${WEB_PORT:-3100}`, `${API_PORT:-8100}`,
-  `${POSTGRES_PORT:-5433}`, all bound to `127.0.0.1`.
+  `${POSTGRES_PORT:-5433}`, all bound to `127.0.0.1`. Each service has a
+  512 MiB memory limit.
 - Compose interpolates defaults from `.env` or environment; the stack starts
-  with no `.env` for local evaluation. `.env.example` documents variables.
+  with no `.env` for local evaluation using the demo provider. `.env.example`
+  documents database, port, and BYOK provider variables; empty provider values
+  are ignored (`env_ignore_empty`) so a copied example still selects demo mode.
+- `api` runs `python -m app.migrate` at container start, then uvicorn on port
+  8000. `web` runs Next standalone on 3000 with `API_URL=http://api:8000`.
+- Images: `api` uses `python:3.12-slim` with `uv` (frozen lock, no dev deps,
+  non-root `studyloop` user); `web` uses `node:22-alpine` multi-stage build
+  (frozen lockfile, standalone runner, non-root user). `backend/.dockerignore`
+  and `web/.dockerignore` keep `.venv`/`node_modules`/caches out of contexts.
 - Data persists in the `pgdata` volume. `make down` stops; `make clean` (if
   added later) is the only destructive path and must remain explicit.
 - Dev loop: `uv sync` in `backend/`, `pnpm install` in `web/`; run services
@@ -320,6 +407,53 @@ FSRS state updates happen from UI/API review submissions; agent tools can
 create cards/quizzes and recommend sessions, but `update_mastery` requires
 recorded attempt evidence.
 
+**AD-009 — Deterministic demo provider is the keyless default.** *Why:* the
+machine had no provider key, tests and baselines must run offline, and a
+deterministic provider validates the full plumbing (retrieval, prompt,
+citation/refusal/schema/injection gates) at zero cost. *Consequence:* default
+stack and committed baselines are demo-provider runs; UI and reports label the
+provider; live BYOK baseline is an explicit remaining gate. *Revisit:* replace
+the default once a live key is available in the environment; keep the demo
+provider for tests/CI.
+
+**AD-010 — Exact cosine scan + RRF; no ANN index yet.** *Why:* corpus is small
+(69 chunks across 8 documents; 60-question eval) and exact scan is predictable;
+pgvector ANN tuning would add a variable before the evaluation loop is stable.
+*Consequence:* retrieval SQL scores all ready chunks for a notebook/model;
+`vector_k`, `lexical_k`, `rrf_k`, `evidence_k` are recorded in retrieval config.
+*Revisit:* when corpus size or measured p95 retrieval latency hurts.
+
+**AD-011 — JSON-in-text answer contract with server validation.** *Why:* the
+evidence-ID mapping and refusal shape need strict server control; requiring
+JSON `{answer, insufficient_evidence}` with `[E#]` markers works across
+OpenAI-compatible providers without provider-specific tool schemas, and is
+deterministic to validate. *Consequence:* parser accepts fenced JSON, validates
+all markers against retrieved chunk IDs, retries once, errors closed; prompt
+version `m1-grounded-v1` includes a leak canary. *Revisit:* if provider
+structured-output modes prove more reliable in live evals.
+
+**AD-012 — Synchronous ingestion; no worker.** *Why:* the corpus is small and
+source counts are low; a queue would be an idle stub in Compose. *Consequence:*
+ingestion runs inside the API request with a 1 MB text/URL cap; failures mark
+the source `failed` with a safe message. *Revisit:* when measured request
+latency or large PDFs justify a worker.
+
+**AD-013 — URL ingestion is guarded synchronously, with SSRF checks.**
+*Why:* URL sources are part of M1 and untrusted input; the app runs on a
+personal network, so blocking loopback/private/link-local targets and capping
+redirects/size/content type is the minimum responsible path. *Consequence:*
+`validate_public_url` resolves DNS and rejects non-global addresses; fetches
+are bounded (3 redirects, 1 MB, 10 s). *Revisit:* if a worker/proxy fetch
+isolation is added.
+
+**AD-014 — Conversation thread is client state in M1.** *Why:* the M1 browser
+flow needs a working cited chat, while the persistence/API contract is already
+the portfolio point; restoring thread history adds cookie/conversation selection
+that is not needed to verify grounded answers. *Consequence:* reload starts a
+fresh visible thread; API history is complete via
+`GET /api/conversations/{id}`. *Revisit:* in M2 UI with explicit conversation
+selection and a cookie or query param.
+
 ## 12. Open questions and revisit triggers
 
 - **ANN index:** add only after measuring exact-scan latency on a realistic
@@ -329,8 +463,13 @@ recorded attempt evidence.
 - **Reranking:** only if E3 shows a meaningful Recall@5/MRR gain.
 - **Embedding locality:** local embedding option remains possible for privacy
   or offline use, but is out of scope until the API path is evaluated.
-- **Structured output transport:** provider JSON-mode vs tool-call schema for
-  the grounded answer contract; decide in M1 with the eval harness and record
-  the chosen format.
+- **Live-provider baseline:** run `demo` → live OpenAI-compatible configs on
+  dev and full sets; compare retrieval/citation/refusal/latency/cost; add human
+  citation audit. *Trigger:* provider key available in `.env`.
+- **Demo-provider false refusal:** 0.40 on answerable questions; improve
+  extractive answer composition or label clearly; this is a demo limitation,
+  not a retrieval-quality claim.
+- **Structured output transport:** decided as JSON-in-text with strict parsing
+  (AD-011); revisit if live provider evals show malformed-output problems.
 - **Streaming:** start non-streaming for simplicity and traceability; add SSE
   only if latency feels bad with measured end-to-end timings.

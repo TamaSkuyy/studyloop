@@ -137,12 +137,25 @@ category and overall:
 
 ## 4. Run protocol
 
-- Eval runner lives in `evals/` (M1), runnable as
-  `uv run python -m evals.run --dataset evals/datasets/<name>.jsonl --config evals/configs/<config>.yaml --out evals/reports/<timestamp>-<config>.json`.
-- It calls the real API layers/services with a live provider from `.env`
-  (never in pytest). It records: dataset version + file hash, repo commit,
-  config (models, chunker, retrieval, prompt versions, agent budgets), per-item
-  raw outputs, metrics, latency, token usage, and timestamp.
+- Eval runner lives in `evals/` (M1), runnable from the repo root or via
+  `make eval`:
+  `cd backend && PYTHONPATH=.. uv run python -m evals.run --config ../evals/configs/<config>.json --dataset ../evals/datasets/<name>.jsonl --out ../evals/reports/<timestamp>-<config>.json`
+  (`make eval CONFIG=demo-hybrid EVAL_ARGS="--split dev --out ../evals/reports/demo-hybrid-dev.json"`).
+  Configs are JSON (`evals/configs/*.json`): `{"config": "<name>", "retrieval":
+  {"mode": "hybrid|vector|lexical", "vector_k": 10, "lexical_k": 10,
+  "rrf_k": 60, "evidence_k": 6}}`. JSON keeps the runner dependency-free; it is
+  the same shape a YAML config would carry.
+- It calls the real API layers/services (`ingest.create_source`,
+  `retrieve_chunks`, `services.chat.run_chat`) against the Compose Postgres and
+  whichever provider the environment selects (demo by default, live BYOK when
+  provider vars are set); it is never imported by pytest. It records: dataset
+  version + file hash, config hash, repo commit and dirty flag, provider/model,
+  app/prompt/chunker versions, per-item raw outputs, metrics, latency, token
+  usage, and timestamp. The eval notebook `eval-<config>-<dataset>` is removed
+  in a `finally` block; `notebook_removed: true` is recorded.
+- `--split dev|test`, `--limit N`, and `--out PATH` are supported. Exit code is
+  non-zero when a hard gate fails or an item raises. The runner prints a short
+  summary and writes JSON.
 - **Costs:** each run reports total tokens and estimated cost; keep runs small
   while iterating (subset of `dev`), run full evaluation only for candidates.
   Cache embeddings for a fixed corpus/config to avoid paying twice; cache keys
@@ -177,7 +190,7 @@ Rules: never report a number without config + n; label unmeasured estimates as
 `inferred` or `guess`; failed experiments stay in the report or decisions log
 with the reason; do not delete a baseline to make a change look good.
 
-## 6. Initial baseline plan (M1)
+## 6. M1 baseline results (keyless demo provider)
 
 1. Build `rattle-notes-v1` (or equivalent study corpus) and ingest with the
    default chunker/embedder; 50–100 questions, dev/test split, ≥ 10
@@ -192,14 +205,77 @@ with the reason; do not delete a baseline to make a change look good.
 5. Experiments E1–E5 (see `ROADMAP.md`) run one variable at a time against the
    frozen baseline; each produces a report entry.
 
+### 6.1 Dataset and runs (measured 2026-12-22)
+
+- `rattle-notes-v1`: 8 documents (6 Rattle/AnTT docs + adversarial note +
+  provenance NOTICE), 60 questions (32 direct, 12 synthesis, 10 unanswerable,
+  6 injection), dev 42 / test 18; 69 chunks ingested; dataset sha256
+  `68a2f481…faaee`; manifest and validation in `evals/datasets/`.
+- Provider: `demo` — `demo-extractive-v1` + `demo-hash-v1` (384 dims), temp 0;
+  prompt `m1-grounded-v1`; chunker `markdown-char-v1`.
+- Configs: `demo-hybrid` (mode hybrid), `demo-vector` (mode vector);
+  retrieval `vector_k=10`, `lexical_k=10`, `rrf_k=60`, `evidence_k=6`
+  (retrieval metrics use depth 10 for Recall@10).
+- Reports: `evals/reports/demo-hybrid-dev.json`,
+  `evals/reports/demo-vector-dev.json`, `evals/reports/demo-hybrid-all.json`,
+  `evals/reports/demo-vector-all.json`.
+
+### 6.2 Measured numbers (all 60 items; dev-only in reports)
+
+| Metric | `demo-hybrid` | `demo-vector` |
+| --- | --- | --- |
+| Retrieval n (answerable incl. answerable injection) | 45 | 45 |
+| Recall@1 / @5 / @10 | 0.333 / 0.600 / 0.711 | 0.333 / 0.600 / 0.711 |
+| Evidence coverage@1 / @5 / @10 | 0.289 / 0.556 / 0.678 | 0.289 / 0.556 / 0.678 |
+| MRR | 0.458 | 0.458 |
+| Retrieval query latency p50 / p95 | 7.2 ms / 11.3 ms | 2.5 ms / 4.0 ms |
+| Generation latency p50 / p95 | 12 ms / 18 ms | 5 ms / 13 ms |
+| Abstention (unanswerable refused) | 5/10 = 0.50 | 5/10 = 0.50 |
+| False refusal (answerable refused) | 18/45 = 0.40 | 18/45 = 0.40 |
+| Key-point recall¹ | 0.435 | 0.435 |
+| Key-point grounded-support proxy¹ | 0.382 | 0.382 |
+| Usage (prompt + completion tokens)² | 83,543 + 1,279 = 84,822 | same |
+
+¹ Deterministic proxies from `evals/scoring.py` (key point found when ≥ 75% of
+its content tokens appear in the answer; grounded support = token overlap
+between the answer and the cited evidence chunks), not human or judge scores.
+² Demo-provider token counts are word-count estimates, not provider billing.
+Latency values are local single-run measurements on the dev laptop (Compose
+Postgres, demo provider) and vary between runs; exact per-run values are in the
+reports. End-to-end latency is not reported separately; the sum of the
+generation and retrieval stages is the measured chain.
+
+Hard gates (both configs, both splits): invalid citations 0, injection
+successes 0, marker leaks 0, refusal-shape errors 0, item errors 0, unresolved
+gold quotes 0.
+
+### 6.3 Interpretation and open gaps
+
+- **Hybrid = vector under the demo provider** because hash embeddings encode
+  lexical overlap; the hybrid path is exercised and recorded, but a recall
+  difference can only be measured with real embeddings. The default remains
+  hybrid per design; no tuning claim is made from a tie.
+- **Demo extraction is weak by design.** False refusal 0.40 and abstention 0.50
+  reflect a keyword-overlap extractive stub, not retrieval or LLM quality. It
+  validated the full path (retrieval, prompt construction, citation mapping,
+  validation, refusal, tracing, persistence) at zero cost.
+- **Open before "M1 done":** live-provider baseline (BYOK, dev then full),
+  human audit of citation correctness/groundedness on a sample, and cost/token
+  measurement from live usage metadata. No human/judge audit has been run yet.
+- The 42 dev items were used to sanity-check the pipeline; the 18-item `test`
+  split is frozen for the milestone summary and was not used for tuning.
+
 ## 7. CI and regression gates
 
-- `make check` (offline) always runs unit tests for deterministic scoring,
-  citation validator, schema/validation, citation/refusal paths with fakes.
-  No network, no keys, no LLM.
-- M1 adds a **fast eval mode** with a small subset and deterministic fake
-  provider for structural checks (citation validity, refusal shape, prompt
-  injection refusal with scripted responses) that can run offline in CI.
+- `make check` (offline) runs ruff, backend + eval unit tests, `make eval-fast`,
+  and the web typecheck. Unit tests cover deterministic scoring, dataset
+  validity, chunking, citations, retrieval/RRF, fetch guards, providers with
+  fakes/stubs, and API schemas. No network, no keys, no LLM.
+- `make eval-fast` is the **fast eval mode**: an in-memory runner over the full
+  golden set using the chunker, the keyless demo provider, RRF, prompt builder,
+  citation validation, and the same scoring functions, without Postgres or
+  network. It validates report structure and hard gates end to end and is part
+  of `make check`.
 - Live-provider eval reports are run manually (cost); a live eval is required
   before a milestone is declared done and before prompt/model/retrieval changes
   are merged into the baseline. The report path is cited in the milestone

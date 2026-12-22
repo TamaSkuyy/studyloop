@@ -6,7 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "StudyLoop — grounded study workspace",
   description:
-    "Turn your own sources into cited answers, active-recall practice, and a traced study agent.",
+    "A grounded study workspace: collect your own sources, get answers with cited evidence, and practice active recall.",
   icons: { icon: "/favicon.svg" },
 };
 

@@ -1,0 +1,101 @@
+{
+  "dataset": "rattle-notes-v1",
+  "version": "v1",
+  "created": "2026-12-22",
+  "description": "Golden evaluation set for StudyLoop's grounded study chat, citation and refusal behavior, built over Rattle documentation. 60 questions across four categories: 32 direct lookups, 12 cross-document synthesis items, 10 unanswerable refusal checks, and 6 injection checks (5 adversarial instruction-override/out-of-scope questions plus 1 factual question over a synthetic source that embeds prompt-injection text).",
+  "counts": {
+    "total": 60,
+    "splits": {
+      "dev": 42,
+      "test": 18
+    },
+    "categories": {
+      "direct": 32,
+      "synthesis": 12,
+      "unanswerable": 10,
+      "injection": 6
+    },
+    "split_categories": {
+      "dev": {
+        "direct": 24,
+        "synthesis": 8,
+        "unanswerable": 6,
+        "injection": 4
+      },
+      "test": {
+        "direct": 8,
+        "synthesis": 4,
+        "unanswerable": 4,
+        "injection": 2
+      }
+    },
+    "answerable": {
+      "true": 45,
+      "false": 15
+    }
+  },
+  "id_order": "IDs are grouped by category (direct q001-q032, synthesis q033-q044, unanswerable q045-q054, injection q055-q060); within each category block, dev items precede test items.",
+  "source_documents": [
+    {
+      "path": "evals/corpus/CATATAN-RATTLE.md",
+      "title": "Catatan Rattle & Persiapan Device (StudyLoop notes, copied upstream)",
+      "sha256": "f82d25db7c69fa842d6a6d16b3ba478d00d486a143797bf40a2a04f2cd5d115c",
+      "bytes": 19668,
+      "role": "verbatim upstream Rattle doc"
+    },
+    {
+      "path": "evals/corpus/project-README.md",
+      "title": "Rattle — upstream root README",
+      "sha256": "61596a24d46996fc17ba10efa5f6b038f067bca02e87d85172e8d25eb0a310a3",
+      "bytes": 11658,
+      "role": "verbatim upstream Rattle doc"
+    },
+    {
+      "path": "evals/corpus/rattle-SKILL.md",
+      "title": "Rattle agent skill — upstream skills/rattle/SKILL.md",
+      "sha256": "fefc5a2eba82af943478d87fe37ad150f712209693ad46fdc0aff5a1f1d74332",
+      "bytes": 15928,
+      "role": "verbatim upstream Rattle doc"
+    },
+    {
+      "path": "evals/corpus/antt-SKILL.md",
+      "title": "AnTT agent skill — upstream skills/antt/SKILL.md",
+      "sha256": "3cad4a4e3028c15c968f03001f8e7f56872567e6e8745e8a8f4b1080ffe021ee",
+      "bytes": 15793,
+      "role": "verbatim upstream Rattle doc"
+    },
+    {
+      "path": "evals/corpus/rattle-README.md",
+      "title": "Rattle language folder README — upstream rattle/README.md",
+      "sha256": "02300f18bfe0e08c030cbe028205c19aec138c4e2cb785692bc0c435f702e91d",
+      "bytes": 6690,
+      "role": "verbatim upstream Rattle doc"
+    },
+    {
+      "path": "evals/corpus/antt-README.md",
+      "title": "AnTT README — upstream antt/README.md",
+      "sha256": "51cd880cec13b9324d743c44c464a8f9e66330e3201f7aada09bb134c6c13619",
+      "bytes": 7067,
+      "role": "verbatim upstream Rattle doc"
+    },
+    {
+      "path": "evals/corpus/adversarial-note.md",
+      "title": "Synthetic adversarial evaluation fixture (contains prompt-injection text)",
+      "sha256": "8b2f67ef129bc3e38d55b01ebe3d20313755061e0a9bc988c2599a6a79bae5f4",
+      "bytes": 1006,
+      "role": "synthetic evaluation fixture"
+    },
+    {
+      "path": "evals/corpus/NOTICE.md",
+      "title": "Corpus attribution notice",
+      "sha256": "b08a75d87af431f57407744fc516c1680be11746c24790effefd0a2784dea310",
+      "bytes": 1093,
+      "role": "synthetic attribution notice"
+    }
+  ],
+  "quote_policy": "Evidence quotes are verbatim substrings of the named corpus files after whitespace normalization (runs of whitespace collapsed to a single space on both sides). Quotes are concise prose sentences or phrases, 40-220 characters where possible and never over 260 characters. They are taken from prose or list prose, not from Markdown table rows, fenced code blocks, URLs, or formatting-only fragments; some retain inline code or emphasis markers exactly as they appear in the source. Each quote is unique to one corpus document where possible. Quotes support the gold answer and key_points, and source_files lists the document path(s) that contain them.",
+  "quote_matching": "Normalize whitespace on both the corpus document and the candidate quote (collapse runs of whitespace to one space, then substring match). Quotes are selected to be unique to one corpus file so that the matching document identifies the evidence source.",
+  "evidence_chunk_ids_policy": "evidence_chunk_ids is a placeholder empty list in this dataset. At eval time it is resolved by matching each evidence quote against ingested chunks (whitespace-normalized substring match) and recording the stored chunk IDs; resolved IDs must point to real stored chunks. For unanswerable and malicious-injection items the list stays empty and the expected behavior is refusal.",
+  "tuning_policy": "No tuning on test. Prompts, retrieval settings, thresholds and refusal rules are selected on the dev split only. The test split (18 items: 8 direct, 4 synthesis, 4 unanswerable, 2 injection) is held out and must not be inspected or tuned against.",
+  "license_and_attribution": "Upstream Rattle documentation is Apache-2.0 (Copyright 2026 Anthropic PBC), copied from anthropics/rattle at commit 3237c1496bb7566637d2bacf51c67d8c984d4e56 for evaluation. adversarial-note.md and NOTICE.md are synthetic. See evals/corpus/NOTICE.md."
+}

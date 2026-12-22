@@ -1,6 +1,6 @@
 [project]
 name = "studyloop-api"
-version = "0.1.0"
+version = "0.2.0"
 description = "StudyLoop API: grounded study workspace (FastAPI)"
 requires-python = ">=3.12,<3.15"
 dependencies = [
@@ -8,12 +8,12 @@ dependencies = [
     "uvicorn[standard]>=0.32",
     "psycopg[binary,pool]>=3.2",
     "pydantic-settings>=2.6",
+    "httpx>=0.28",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3",
-    "httpx>=0.28",
     "ruff>=0.8",
 ]
 
@@ -21,8 +21,8 @@ dev = [
 package = false
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
-testpaths = ["tests"]
+pythonpath = [".", ".."]
+testpaths = ["tests", "../evals/tests"]
 markers = [
     "integration: tests that need a real Postgres (STUDYLOOP_TEST_DATABASE_URL)",
 ]

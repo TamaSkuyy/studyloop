@@ -1,0 +1,13 @@
+{
+  "name": "demo-vector",
+  "description": "Keyless demo-provider vector-only control run (pgvector cosine only).",
+  "provider": "demo",
+  "retrieval": {
+    "mode": "vector",
+    "vector_k": 10,
+    "lexical_k": 10,
+    "rrf_k": 60,
+    "evidence_k": 6
+  },
+  "metric_k": 10
+}

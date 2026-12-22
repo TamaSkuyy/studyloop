@@ -24,8 +24,20 @@ health="$(curl -fsS --max-time 5 "$API_URL/api/health")" ||
   fail "unexpected /api/health body: $health"
 pass "API ready: $health"
 
+meta="$(curl -fsS --max-time 5 "$API_URL/api/meta")" ||
+  fail "GET $API_URL/api/meta"
+[[ "$meta" == *'"prompt_version":"m1-grounded-v1"'* && "$meta" == *'"provider":'* ]] ||
+  fail "unexpected /api/meta body: $meta"
+pass "API meta: prompt_version=m1-grounded-v1 and provider metadata present"
+
+notebooks="$(curl -fsS --max-time 5 "$API_URL/api/notebooks")" ||
+  fail "GET $API_URL/api/notebooks"
+[[ "$notebooks" == *'"notebooks":'* ]] ||
+  fail "unexpected /api/notebooks body: $notebooks"
+pass "API notebook list responds"
+
 page="$(curl -fsS --max-time 5 "$WEB_URL/")" || fail "GET $WEB_URL/"
-for needle in "StudyLoop" "M0 · Foundation" "All systems nominal" "Connected"; do
+for needle in "StudyLoop" "Grounded Retrieval Workspace" "New Notebook" "Your Notebooks"; do
   [[ "$page" == *"$needle"* ]] || fail "web page missing expected text: $needle"
 done
-pass "Web page: StudyLoop rendered with healthy stack status"
+pass "Web page: StudyLoop library rendered"

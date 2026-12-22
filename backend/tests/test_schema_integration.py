@@ -9,6 +9,8 @@ import os
 import psycopg
 import pytest
 
+from app.migrate import migrate
+
 DATABASE_URL = os.environ.get("STUDYLOOP_TEST_DATABASE_URL")
 
 pytestmark = [
@@ -17,11 +19,21 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _apply_migrations() -> None:
+    assert DATABASE_URL
+    migrate(DATABASE_URL)
+
+
 def test_migration_was_recorded() -> None:
     assert DATABASE_URL
     with psycopg.connect(DATABASE_URL) as conn:
         rows = conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()
-        assert "0001_init" in [row[0] for row in rows]
+        versions = [row[0] for row in rows]
+        assert "0001_init" in versions
+        assert "0002_retrieval_chat" in versions
+        assert "0003_optional_source_origin" in versions
+        assert "0004_message_sequence" in versions
 
 
 def test_vector_extension_and_tables_exist() -> None:
@@ -32,7 +44,15 @@ def test_vector_extension_and_tables_exist() -> None:
         ).fetchone()
         assert extension is not None
 
-        for table in ("notebooks", "sources", "chunks", "chunk_embeddings"):
+        for table in (
+            "notebooks",
+            "sources",
+            "chunks",
+            "chunk_embeddings",
+            "conversations",
+            "messages",
+            "retrieval_runs",
+        ):
             found = conn.execute("SELECT to_regclass(%s)", (f"public.{table}",)).fetchone()
             assert found is not None and found[0] is not None, f"missing table {table}"
 

@@ -1,0 +1,41 @@
+"""Domain errors mapped to HTTP responses in ``app.main``.
+
+Messages are safe to return to clients: no credentials, stack traces, or raw
+provider payloads.
+"""
+
+
+class ServiceError(Exception):
+    """Base class for expected service failures."""
+
+    status_code = 500
+
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        if status_code is not None:
+            self.status_code = status_code
+
+
+class NotFoundError(ServiceError):
+    status_code = 404
+
+
+class InputError(ServiceError):
+    status_code = 422
+
+
+class PayloadTooLargeError(InputError):
+    status_code = 413
+
+
+class NoSourcesError(InputError):
+    status_code = 422
+
+
+class ProviderFailure(ServiceError):
+    status_code = 502
+
+
+class GroundedAnswerError(ServiceError):
+    status_code = 502

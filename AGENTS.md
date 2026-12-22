@@ -13,10 +13,12 @@ touching retrieval, prompts, generation, or grading), and `docs/DESIGN.md`
 | Task | Command |
 | --- | --- |
 | Install local backend + web deps | `make setup` |
-| Backend tests, offline | `make test` |
-| Lint + format check (Python) | `make lint` |
+| Backend + eval tests, offline | `make test` |
+| Lint + format check (Python, backend + evals) | `make lint` |
 | Web typecheck | `make typecheck` |
-| All local checks | `make check` |
+| Fast structural eval (offline) | `make eval-fast` |
+| Full eval against Compose Postgres | `make eval CONFIG=demo-hybrid EVAL_ARGS="--split dev --out ../evals/reports/demo-hybrid-dev.json"` |
+| All local checks (offline) | `make check` |
 | Start the stack | `make up` |
 | Stop the stack | `make down` |
 | Smoke-test the running stack | `make smoke` |
@@ -30,13 +32,21 @@ supplied by the Makefile).
 ## Repo map
 
 - `backend/` — FastAPI service, migration runner, tests. Python 3.12, `uv`.
-  - `backend/app/api/` HTTP routes. `backend/app/db.py` Postgres pool.
-    `backend/migrations/` append-only SQL. `backend/app/agent/` is reserved for
-    the M2 study harness (see `docs/AGENT.md`).
+  - `backend/app/api/` HTTP routes. `backend/app/rag/` extraction, chunking,
+    URL fetch guard, prompt, citation validation, hybrid retrieval.
+    `backend/app/providers/` the provider adapter boundary (demo +
+    OpenAI-compatible). `backend/app/services/` notebook, ingestion, chat,
+    conversation logic. `backend/app/db.py` Postgres pool.
+    `backend/migrations/` append-only SQL (0001–0004). `backend/app/agent/` is
+    reserved for the M2 study harness (see `docs/AGENT.md`).
 - `web/` — Next.js App Router UI. TypeScript strict, `pnpm`. Server components
-  by default; keep provider keys off the client.
+  by default; server actions mutate via the API; keep provider keys off the
+  client.
+- `evals/` — corpus, golden dataset + manifest, configs, runner/scoring/fast
+  mode, eval tests, committed reports.
 - `docs/` — architecture, agent contract, evaluation protocol, design system.
-- `compose.yaml` — the three M0 services: `db`, `api`, `web`.
+- `compose.yaml` — the three services: `db`, `api`, `web` (optional BYOK env
+  vars; default is the keyless demo provider).
 
 ## Rules that checks do not enforce
 
@@ -79,7 +89,12 @@ supplied by the Makefile).
   tokens in `web/app/globals.css`. Do not add palette colors, gradients, glass,
   shadows, or webfonts without recording the reason in `docs/DESIGN.md`. Verify
   the rendered page at desktop and 390px width, keyboard focus, and contrast;
-  refresh `docs/screenshot-m0.jpg` when the status page changes.
+  refresh the M1 screenshots (`docs/screenshot-m1-home.jpg`,
+  `docs/screenshot-m1-workspace.jpg`) when the library or workspace changes.
+- **Eval reports.** Committed reports under `evals/reports/` are evidence; do
+  not delete or hand-edit them to make a change look good. Regenerate them with
+  the runner (after committing the code change, so `setup.git.dirty` is false)
+  and keep the config, dataset hash, provider/model, and commit in the report.
 - **Git and data.** Commit only when asked or when the task workflow requires
   it; one logical change per commit. Never push, force-push, deploy, or delete
   database volumes without an explicit human request.

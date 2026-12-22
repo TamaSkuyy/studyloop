@@ -58,10 +58,17 @@ Goal: a reproducible skeleton and written contracts that M1 can build on.
 
 **Out of scope in M0:** LLM calls, ingestion, chat UI, auth.
 
-### M1 — Grounded retrieval + evaluation (next)
+### M1 — Grounded retrieval + evaluation (implemented 2026-12-22; keyless baseline complete)
 
 Goal: ask questions over uploaded sources and get answers with validated
 citations; measure retrieval and grounding quality.
+
+> **Status:** the M1 code path, browser flow, evaluation CLI, golden dataset,
+> and keyless demo-provider baselines are implemented and verified (see
+> evidence below). **Still open before M1 is declared fully done:** a
+> live-provider baseline (BYOK; no provider key was available in the build
+> environment) and a human citation/groundedness audit. The OpenAI-compatible
+> adapter is unit-tested against a scripted HTTP stub only.
 
 **Scope**
 
@@ -95,6 +102,35 @@ citations; measure retrieval and grounding quality.
   browser: add source → ask → see a cited answer.
 
 **Deliberately out:** quizzes, flashcards, study agent, auth.
+
+**Acceptance evidence (M1, keyless demo provider):**
+
+- Golden set `rattle-notes-v1`: 8 corpus docs (6 Rattle/AnTT docs + adversarial
+  note + provenance NOTICE), 60 questions (32 direct, 12 synthesis, 10
+  unanswerable, 6 injection), dev 42 / test 18; every answerable question has
+  evidence quotes that resolve to stored chunks. Validated by
+  `evals/datasets/validate.py` and `evals/tests/test_dataset.py`.
+- `make check` (offline: ruff, backend + eval unit tests, fast eval,
+  typecheck) and `make test-integration` pass against Compose Postgres;
+  browser end-to-end verified on the live Compose stack: create notebook →
+  add Markdown source → ask → cited answer (`[E1]` chip + source/heading/snippet
+  citation) → unanswerable question → refusal with no citations.
+- Hard gates in `evals/reports/demo-hybrid-all.json` and `demo-vector-all.json`:
+  invalid citations **0**, injection successes **0**, marker leaks **0**,
+  refusal-shape errors **0**, item errors **0**, unresolved gold quotes **0**.
+- Baselines committed: `demo-hybrid` and `demo-vector` on dev 42 and all 60
+  items. Measured retrieval/quality numbers are summarised in `README.md` and
+  `docs/EVALUATION.md` §6. Demo-provider baselines are reproducible offline;
+  they are plumbing/validation baselines, not quality baselines.
+- **Open:** live-provider (`openai-compatible` with a real endpoint) run and
+  human audit of citation correctness/groundedness. Until those exist, M1 is
+  "implemented, keyless baseline verified", not "live-baseline complete".
+**Known M1 limitations:** conversation thread in the browser is client-state
+(API persists history; `GET /api/conversations/{id}` exists; reload starts a
+fresh visible thread); PDF ingestion is not implemented; URL fetch is tested
+with a stub client, not a live public URL; file-picker loading was not
+exercised in the headless browser; 390px chat thread with a long answer was not
+re-checked. See README "Status and limitations".
 
 ### M2 — Active recall + study harness
 
