@@ -37,7 +37,7 @@ notebooks="$(curl -fsS --max-time 5 "$API_URL/api/notebooks")" ||
 pass "API notebook list responds"
 
 page="$(curl -fsS --max-time 5 "$WEB_URL/")" || fail "GET $WEB_URL/"
-for needle in "StudyLoop" "Grounded Retrieval Workspace" "New Notebook" "Your Notebooks"; do
+for needle in "StudyLoop" "The Grounded Study Loop" "New Notebook" "Your Notebooks"; do
   [[ "$page" == *"$needle"* ]] || fail "web page missing expected text: $needle"
 done
 pass "Web page: StudyLoop library rendered"
