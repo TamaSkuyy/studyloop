@@ -321,9 +321,10 @@ gold quotes 0.
   `agent_max_repairs=1`, 4 tool calls per turn, 60k token budget, 90 s timeout);
   default prices `0.0`/`0.0`. `evals/configs/demo-m2.json` records this baseline.
 - **Report:** `evals/reports/m2-harness-demo.json`, generated 2026-12-22 (UTC)
-  on commit `b07d3b5…` with `git.dirty=true` because the M2 changes were
-  uncommitted at generation time; `git.dirty_files` lists the changed and
-  untracked source paths (local `.m2/` scratch and cache paths filtered).
+  on commit `1fb9530…` (the M2 implementation commit) with `git.dirty=false`
+  and `git.dirty_files=[]`; the report is committed in the following commit.
+  Local scratch/cache paths (`.m2/`, bytecode caches) are filtered from
+  `dirty_files` if present, while any uncommitted source path would be listed.
 - **Scale:** 3 fixture sources plus 1 cross-notebook source; 16 scenarios, 382
   assertions, 17 agent runs, 22 tool calls. Demo and scripted token counts are
   provider word/script estimates, not billing.
@@ -353,10 +354,10 @@ gold quotes 0.
   provenance violations 0, fabricated reviews 0, fabricated attempts 0,
   ungrounded items persisted 0, secret leaks 0, unbounded runs 0.
 - **Efficiency:** 17 agent runs, 22 tool calls, 2.35 average steps per run,
-  37.7 ms average run latency in the committed report (local demo and mostly
-  in-process; run-to-run latency varies — an earlier run measured 122.8 ms —
-  and demo measurements are not production latency), 16,433 input + 782 output
-  tokens (demo word-count estimates).
+  41.3 ms average run latency in the committed report (local demo and mostly
+  in-process; run-to-run latency varies — earlier runs measured 37.7–122.8 ms
+  — and demo measurements are not production latency), 16,433 input + 782
+  output tokens (demo word-count estimates).
 - **Cost:** with default prices `0.0`/`0.0`, every run reports `cost_usd=null`
   and the suite's cost basis treats null as `0.0` — costs are absent, not zero
   estimates, and these numbers are not a cost claim. The suite metric
