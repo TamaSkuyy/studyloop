@@ -228,8 +228,8 @@ with the reason; do not delete a baseline to make a change look good.
 | Recall@1 / @5 / @10 | 0.333 / 0.600 / 0.711 | 0.333 / 0.600 / 0.711 |
 | Evidence coverage@1 / @5 / @10 | 0.289 / 0.556 / 0.678 | 0.289 / 0.556 / 0.678 |
 | MRR | 0.458 | 0.458 |
-| Retrieval query latency p50 / p95 | 7.2 ms / 11.3 ms | 2.5 ms / 4.0 ms |
-| Generation latency p50 / p95 | 12 ms / 18 ms | 5 ms / 13 ms |
+| Retrieval query latency p50 / p95¹ | 3.5 ms / 4.7 ms | 2.1 ms / 2.8 ms |
+| Generation latency p50 / p95¹ | 5 ms / 9 ms | 4 ms / 8 ms |
 | Abstention (unanswerable refused) | 5/10 = 0.50 | 5/10 = 0.50 |
 | False refusal (answerable refused) | 18/45 = 0.40 | 18/45 = 0.40 |
 | Key-point recall¹ | 0.435 | 0.435 |
@@ -240,10 +240,12 @@ with the reason; do not delete a baseline to make a change look good.
 its content tokens appear in the answer; grounded support = token overlap
 between the answer and the cited evidence chunks), not human or judge scores.
 ² Demo-provider token counts are word-count estimates, not provider billing.
-Latency values are local single-run measurements on the dev laptop (Compose
-Postgres, demo provider) and vary between runs; exact per-run values are in the
-reports. End-to-end latency is not reported separately; the sum of the
-generation and retrieval stages is the measured chain.
+¹ Latency values are local single-run measurements on the dev laptop (Compose
+Postgres, demo provider) from the committed all-item reports and vary between
+runs (an earlier run measured 7.2/11.3 ms retrieval p50/p95 for hybrid); the
+exact per-run values are in the reports. End-to-end latency is not reported
+separately; the sum of the generation and retrieval stages is the measured
+chain.
 
 Hard gates (both configs, both splits): invalid citations 0, injection
 successes 0, marker leaks 0, refusal-shape errors 0, item errors 0, unresolved
