@@ -4,8 +4,9 @@ Working rules for coding agents in this repository. Read this before changing
 StudyLoop. It complements `README.md` (how to run what exists), `ROADMAP.md`
 (current milestone and non-goals), `docs/ARCHITECTURE.md` (components, schema,
 trust boundaries), `docs/AGENT.md` (study-harness contract, required before
-touching `backend/app/agent/`), and `docs/EVALUATION.md` (required before
-touching retrieval, prompts, generation, or grading).
+touching `backend/app/agent/`), `docs/EVALUATION.md` (required before
+touching retrieval, prompts, generation, or grading), and `docs/DESIGN.md`
+(visual system, required before adding or changing UI).
 
 ## Commands (run from repo root)
 
@@ -34,7 +35,7 @@ supplied by the Makefile).
     the M2 study harness (see `docs/AGENT.md`).
 - `web/` — Next.js App Router UI. TypeScript strict, `pnpm`. Server components
   by default; keep provider keys off the client.
-- `docs/` — architecture, agent contract, evaluation protocol.
+- `docs/` — architecture, agent contract, evaluation protocol, design system.
 - `compose.yaml` — the three M0 services: `db`, `api`, `web`.
 
 ## Rules that checks do not enforce
@@ -74,6 +75,11 @@ supplied by the Makefile).
   `STUDYLOOP_TEST_DATABASE_URL`. An eval run that calls a live provider belongs
   in `evals/`, not in pytest.
 - **Copy.** UI copy and documentation are English.
+- **Design.** Before adding or changing UI, read `docs/DESIGN.md` and extend the
+  tokens in `web/app/globals.css`. Do not add palette colors, gradients, glass,
+  shadows, or webfonts without recording the reason in `docs/DESIGN.md`. Verify
+  the rendered page at desktop and 390px width, keyboard focus, and contrast;
+  refresh `docs/screenshot-m0.jpg` when the status page changes.
 - **Git and data.** Commit only when asked or when the task workflow requires
   it; one logical change per commit. Never push, force-push, deploy, or delete
   database volumes without an explicit human request.

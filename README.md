@@ -59,6 +59,13 @@ experiments), `AGENTS.md` (rules for coding agents), `docs/ARCHITECTURE.md`
 contract, budgets, citation validation, injection model),
 `docs/EVALUATION.md` (dataset, metrics, reporting protocol).
 
+Visual direction: **Seal & Paper** — butter-cream paper, sumi-black ink, a
+carmine seal and red-ink annotations, with green kept for verified states. The
+palette is anchored in Wada Sanzo's *A Dictionary of Color Combinations*
+(1933–34): Sulpher Yellow + Black, Sulpher Yellow + Carmine Red, Ivory Buff +
+Dusky Green, and Hay's Russet. Palette provenance, tokens, contrast checks, and
+the anti-slop rules live in [`docs/DESIGN.md`](docs/DESIGN.md).
+
 ## Quick start
 
 Prerequisites: Docker Engine/Compose v2+ and `make`. Local dev also needs `uv`
@@ -129,6 +136,7 @@ OpenAI-compatible provider endpoint and key from `.env` (see the commented
 - Full component/schema/trust-boundary notes: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - Study agent contract: [`docs/AGENT.md`](docs/AGENT.md).
 - Evaluation protocol: [`docs/EVALUATION.md`](docs/EVALUATION.md).
+- Visual system, palette, and accessibility notes: [`docs/DESIGN.md`](docs/DESIGN.md).
 
 Key decisions in one line each: single-user with no auth before M3; Postgres +
 pgvector as the only stateful service; a custom agent loop instead of an
@@ -159,7 +167,7 @@ backend/            FastAPI service, migrations, tests (Python 3.12, uv)
   tests/            unit tests; integration tests gated by env
 web/                Next.js 16 App Router UI (TypeScript strict, pnpm)
   app/              layout, status page, styles
-docs/               ARCHITECTURE, AGENT (study-agent contract), EVALUATION
+docs/               ARCHITECTURE, AGENT (study-agent contract), EVALUATION, DESIGN
 evals/              M1: dataset, runner, reports (planned)
 compose.yaml        db + api + web
 Makefile            setup, check, up/down, smoke, integration
@@ -175,9 +183,10 @@ proven. See `ROADMAP.md`.
 
 ## Status and limitations (honest notes)
 
-- This is the foundation milestone: the status page is plain by design, and no
-  study feature is usable yet. The roadmap's ordering (retrieval + eval before
-  agent) is intentional.
+- This is the foundation milestone: the status page is flat and static by design
+  (see [`docs/DESIGN.md`](docs/DESIGN.md)) and no study feature is usable yet.
+  The roadmap's ordering (retrieval + eval before agent) is intentional. No
+  dark theme in M0.
 - No evaluation numbers exist yet; the protocol and gates are defined in
   `docs/EVALUATION.md`.
 - Built and verified on a single 7.5 GiB Linux laptop; no GPU is required or

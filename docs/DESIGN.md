@@ -1,0 +1,244 @@
+# Design: Seal & Paper
+
+Visual direction for StudyLoop's UI. Read this before adding screens, components,
+or colors; the tokens and rules here are the baseline for M1 and M2. This file
+records the palette source, the reasoning, and what was verified.
+
+**One-line concept:** butter-cream paper, sumi-black ink, a carmine seal and
+red-ink annotations in the margin, with green reserved for "this is verified and
+working". It should feel like a well-kept study notebook or a publisher's
+colophon, not like a generic AI dashboard.
+
+## Palette source: Wada Sanzo
+
+The palette is anchored in **Sanzo Wada's _A Dictionary of Color Combinations_**
+(_Haishoku Sōkan_, 1933–34). Three two-color combinations from the dictionary
+do the structural work, plus one supporting color for warnings:
+
+| Role | Wada Sanzo combination (wscolors.com ID) | Colors |
+| --- | --- | --- |
+| Paper + ink | **#193** | Sulpher Yellow `#f5ecc2` + Black `#111314` |
+| Paper + annotation | **#149** | Sulpher Yellow `#f5ecc2` + Carmine Red `#a62c37` |
+| Marginalia + status | **#217** | Ivory Buff `#ebd3a2` + Dusky Green `#004f46` |
+| Warning support | single color (#33) | Hay's Russet `#793327` |
+
+Sources checked on 2026-12-21:
+
+- Colors (159): <https://wscolors.com/colors> — e.g.
+  [`/colors/f5ecc2`](https://wscolors.com/colors/f5ecc2),
+  [`/colors/111314`](https://wscolors.com/colors/111314),
+  [`/colors/a62c37`](https://wscolors.com/colors/a62c37),
+  [`/colors/ebd3a2`](https://wscolors.com/colors/ebd3a2),
+  [`/colors/004f46`](https://wscolors.com/colors/004f46),
+  [`/colors/793327`](https://wscolors.com/colors/793327).
+- Combinations (348): <https://wscolors.com/palettes> — palette #149, #193,
+  and #217 were checked against the site's card index.
+
+Hex values are the digital readings used by wscolors.com; printed swatches in
+the 1933–34 book differ slightly by ink and paper (inferred — the book itself
+was not consulted). Everything below is built from these six named Wada colors
+plus mechanically derived tints and text tones.
+
+## Why "Seal & Paper" for StudyLoop
+
+StudyLoop is an evidence-first study workspace. The visual system borrows the
+two marks of a corrected manuscript: a **seal** that says this has been checked,
+and **red-ink annotations** that point at the evidence. That maps directly onto
+the product's promises:
+
+- **Seal red (Carmine Red)** marks the brand, citations/emphasis, and
+  annotations ("evidence in view", checkmarks, step indices). It is not a
+  generic alarm red.
+- **Ink black (Black)** carries the argument: headings, body, rules.
+- **Paper (Sulpher Yellow) and marginalia (Ivory Buff)** separate the page from
+  its notes without a card-shadow or glass effect.
+- **Dusky Green** stays semantic: healthy, running, connected, verified. It is
+  not decoration.
+- **Hay's Russet** is the warning ink — brown-russet, not orange, so it reads as
+  a caution on paper rather than a browser alert.
+
+### Candidates considered
+
+Three directions were prototyped against the real M0 page at 1280×800 before
+choosing (prototypes were throwaway; the result is the live page):
+
+| Candidate | Anchor combinations | Assessment |
+| --- | --- | --- |
+| **A — Ivory & Pine** | #217 Ivory Buff + Dusky Green, extended with Sulpher Yellow and Deep Slate Green | Calm and readable, but lands in the familiar warm-cream + forest-green editorial look. Not distinctive enough; close to the palette it replaced. |
+| **B — Field Notebook** | #202 Sulpher Yellow + Pinkish Cinnamon + Olive + Deep Slate Olive | Warmer and more unusual, but the large Pinkish Cinnamon marginalia panel dominated the page, and Olive `#837e31` is too light to carry small text on Sulpher Yellow. Needed too many workarounds to keep hierarchy. |
+| **C — Seal & Paper** ✅ | #193 Sulpher Yellow + Black, #149 Sulpher Yellow + Carmine Red, #217 Ivory Buff + Dusky Green, Hay's Russet | Chosen. Clear paper/ink/annotation roles, high contrast without shouting, a memorable seal mark, and status green stays semantic. Works flat: no gradients, shadows, or glass. |
+
+## Design principles (anti-slop rules)
+
+Rules for every future StudyLoop screen:
+
+1. **Flat surfaces, strong typography.** Paper and ink carry the design. No
+   gradient blobs, no glassmorphism, no glow shadows, no stock "AI" purple or
+   indigo, no decorative animation.
+2. **One accent, with a job.** Carmine Red is for the brand seal, links,
+   emphasis, annotations, and active states. Primary actions use ink fill with
+   paper text; red is not a default button color. Destructive/error states use
+   the deeper `--red` family and must carry a text label.
+3. **Status is semantic and labeled.** Dusky Green = healthy/verified; Hay's
+   Russet = degraded/warning; red = error/unreachable. Every status also has a
+   word; never color alone.
+4. **Stamps, not pills.** Statuses, milestones, and counters are rectangular
+   stamps (2px radius, mono uppercase, square dot). Cards are flat bordered
+   sheets (4px radius, 1px line). No `border-radius: 999px` everywhere.
+5. **System fonts only.** No webfont network requests. Serif for display and
+   reading; system sans for UI/body; mono uppercase for labels and stamps. Track
+   display type tight, body type normal.
+6. **Margins are for notes.** Ivory Buff + a carmine left rule is the "margin
+   note" surface; use it sparingly for guidance, not for every panel.
+7. **No decoration that costs a request.** Inline SVG marks only; one icon
+   language (hand-drawn line paths, 2px stroke) when icons are needed.
+8. **Quiet motion.** The M0 page deliberately has no transitions or animations.
+   When motion is added, follow the Apple-style rules in the repository practice:
+   transform/opacity only, interruptible, reduced-motion respected; never
+   `transition: all`.
+9. **English UI copy.** Concise, sentence case for prose, Title Case for
+   headings/labels/buttons, active voice, no exclamation marks, no filler.
+10. **Verify visually.** Screenshot the changed page at 1280×800 and at 390px
+    width, tab through keyboard focus, and check contrast before calling a
+    visual change done.
+
+## Tokens
+
+Defined in `web/app/globals.css` `:root`. Exact Wada colors are marked **W**;
+everything else is a derived tone.
+
+| Token | Value | Source | Typical use |
+| --- | --- | --- | --- |
+| `--paper` | `#f5ecc2` | **W** Sulpher Yellow | Page canvas |
+| `--paper-deep` | `#ebd3a2` | **W** Ivory Buff | Margin-note panel |
+| `--ink` | `#111314` | **W** Black | Headings, body, rules, primary fills |
+| `--ink-soft` | `#3a3d3a` | derived | Secondary body text; strong-muted |
+| `--muted` | `#59584e` | derived | Helper/meta text; adjusted from `#605f55` to meet AA on paper-deep |
+| `--card` | `#fffdf4` | derived | Flat sheet surfaces |
+| `--line` | `#d9cba1` | derived | Hairline dividers |
+| `--line-strong` | `#bcab7e` | derived | Sheet borders, footer rule |
+| `--accent` | `#a62c37` | **W** Carmine Red | Brand seal, links, annotations, emphasis |
+| `--accent-strong` | `#8a1f29` | derived | Link hover / active |
+| `--accent-soft` | `#f1d9d0` | derived | Soft accent tint |
+| `--amber` | `#793327` | **W** Hay's Russet | Warning text/icon |
+| `--amber-soft` | `#f1e0c6` | derived | Warning stamp fill |
+| `--red` | `#8a1f29` | derived | Error/unreachable text/icon |
+| `--red-soft` | `#f3d8cf` | derived | Error stamp fill |
+| `--ok` | `#004f46` | **W** Dusky Green | Success/healthy text/icon |
+| `--ok-soft` | `#dce7dc` | derived | Success stamp fill |
+| `--ok-line` | `#b7ccc2` | derived | Success stamp border |
+| `--warn-line` | `#dcc4a2` | derived | Warning stamp border |
+| `--error-line` | `#e0bdb3` | derived | Error stamp border |
+| `--focus` | `#a62c37` | **W** Carmine Red | `:focus-visible` outline |
+| `--radius` / `--stamp-radius` | `4px` / `2px` | derived | Sheets / stamps |
+
+Backgrounds are a single filled sheet; the old radial gradient washes were
+removed. No box-shadow is used anywhere.
+
+## Typography
+
+| Role | Stack | Size / tracking |
+| --- | --- | --- |
+| Display & reading serif | `"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif` | Hero `clamp(2.55rem, 6.6vw, 4.45rem)`, line-height 1.02, tracking -0.02em; h2 `1.24rem`; h3 `1.4rem`; lede `1.04rem`; note `1.06rem` serif |
+| UI / body sans | `ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif` | Base 1rem / 1.6; ticks `0.925rem`; steps `0.93rem` / `0.86rem`; footer `0.82rem` |
+| Labels & stamps mono | `ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace` | Labels/kickers `0.7rem` uppercase, tracking 0.12em; stamps `0.7rem` uppercase, tracking 0.07em, weight 600; tabular numerals |
+
+The hero's second line is a block-level italic emphasis ("*evidence in view.*")
+in Carmine Red, echoing a red-ink underline. Headings use `text-wrap: balance`;
+long body copy uses `text-wrap: pretty`. No fonts are fetched over the network.
+
+## Component notes
+
+- **Masthead:** 1px ink rule beneath; brand = carmine seal (`S` in italic serif,
+  paper-colored) + serif wordmark; milestone is an inverted ink stamp.
+- **Hero:** carmine rule + mono eyebrow; serif display with italic carmine
+  second line; lede capped at 640px.
+- **Stack status sheet:** flat card; rectangular stamps with a 5px square dot;
+  status rows stack on narrow screens (text block above stamp) so stamps never
+  squeeze copy.
+- **Margin-note panel:** Ivory Buff sheet with a 3px carmine left border,
+  carmine square labels, and a 28×2px carmine rule between notes.
+- **Shipped ticks:** hand-drawn carmine checkmark (CSS rotated border); hairline
+  dividers.
+- **Next-up steps:** numbered paper tags (`01`–`04`) with carmine numerals.
+- **Footer + colophon:** hairline rule, then a dashed rule with the six swatches
+  (Carmine Red, Sulpher Yellow, Black, Ivory Buff, Dusky Green, Hay's Russet)
+  and the Wada Sanzo credit.
+- **Skip link:** off-screen until focused, then a carmine-outlined ink chip at
+  the top-left; jumps to `<main id="main">`.
+
+## Accessibility and states
+
+Measured with a WCAG 2.x relative-luminance script (2026-12-21):
+
+| Pair | Ratio | AA normal text |
+| --- | --- | --- |
+| `--ink` on `--paper` | 15.67:1 | pass |
+| `--ink` on `--card` | 18.28:1 | pass |
+| `--ink` on `--paper-deep` | 12.75:1 | pass |
+| `--ink-soft` on `--paper` | 9.25:1 | pass |
+| `--ink-soft` on `--card` | 10.80:1 | pass |
+| `--ink-soft` on `--paper-deep` | 7.53:1 | pass |
+| `--muted` on `--paper` | 6.03:1 | pass |
+| `--muted` on `--card` | 7.03:1 | pass |
+| `--muted` on `--paper-deep` | 4.90:1 | pass (tightest pair) |
+| `--accent` on `--paper` | 5.82:1 | pass |
+| `--accent` on `--card` | 6.79:1 | pass |
+| `--accent` on `--accent-soft` | 5.13:1 | pass |
+| `--amber` on `--paper` | 7.63:1 | pass |
+| `--amber` on `--amber-soft` | 7.00:1 | pass |
+| `--red` on `--red-soft` | 6.73:1 | pass |
+| `--ok` on `--ok-soft` | 7.48:1 | pass |
+| `--ok` on `--paper` | 8.00:1 | pass |
+| `--paper` on `--accent` | 5.82:1 | pass |
+| `--paper` on `--ink` | 15.67:1 | pass |
+
+A first `--muted` candidate (`#605f55`) measured 4.40:1 on `--paper-deep` and
+was darkened to `#59584e` (4.90:1).
+
+States:
+
+- **Healthy:** global `/api/health` returns 200 and DB check is `ok`: the
+  overall and per-row stamps are green (`--ok` / `--ok-soft`), labelled
+  `All systems nominal`, Running, Healthy, Connected.
+- **Degraded:** API answers (503) with DB check not `ok`: Hay's Russet warn
+  stamps (`Degraded`, `Check failed`), web stamp still green.
+- **Unreachable:** web cannot reach the API: red error stamps (`API unreachable`,
+  `Unreachable`, `Unknown`), and detail copy says status is unknown.
+- All three states were rendered against stub health endpoints and checked in
+  the browser. Stamps always include a text label plus the square dot.
+- `prefers-reduced-motion: reduce` disables scroll behavior; the page has no
+  animations. `prefers-contrast: more` strengthens hairlines and lifts `--muted`
+  to `--ink-soft`.
+- `color-scheme: light` and `theme-color: #f5ecc2` are declared in the layout
+  viewport export.
+
+## Verification
+
+- `pnpm typecheck` and `pnpm build` pass in `web/` (Next.js 16.5.3) — measured
+  2026-12-21.
+- Browser (Chromium, 1280×800): healthy, degraded (503 stub) and unreachable
+  (closed port) states checked; skip link appears on first `Tab` with a visible
+  focus outline; page checked at 390px width inside a mobile viewport for
+  wrapping and stamp stacking.
+- Screenshot: `docs/screenshot-m0.jpg` (M0 healthy page, 1280×800).
+- Final Compose check from `/home/sekuyy/project/studyloop`:
+  `docker compose up -d --build web` rebuilt the image and recreated
+  `studyloop-web-1`; `make smoke` passed (`API live`, `API ready`, `Web page...
+  healthy stack status`); the live page at <http://127.0.0.1:3100> matches
+  `docs/screenshot-m0.jpg`.
+
+## Known limitations / open
+
+- **Light only.** The paper metaphor is deliberately light; no dark theme in
+  M0. If added later, derive an ink-paper dark set from the same six Wada colors
+  and re-measure every pair; do not simply invert.
+- **System font variance.** The display serif stack falls back differently
+  across machines; the seal's `S` is rendered as SVG `<text>` with that stack.
+  If pixel-identical branding is needed later, convert the `S` to an outline
+  path.
+- **Only the status page exists.** Buttons, inputs, dialogs, tables, and
+  long-form reading views are not designed yet; these rules and tokens are the
+  starting point for M1/M2, not a finished component library.
+- The 1933–34 printed swatches were not physically inspected; hex values are
+  wscolors.com's digital readings.

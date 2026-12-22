@@ -57,23 +57,11 @@ export default async function HomePage() {
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="26" height="26" role="img" aria-label="StudyLoop">
-              <rect width="32" height="32" rx="8" fill="#1f1d18" />
-              <path
-                d="M9 21c3-5 10-7 14-4"
-                stroke="#f4f1e8"
-                strokeWidth="2.4"
-                fill="none"
-                strokeLinecap="round"
-              />
-              <path
-                d="M23 11c-3 5-10 7-14 4"
-                stroke="#e0a458"
-                strokeWidth="2.4"
-                fill="none"
-                strokeLinecap="round"
-              />
-              <circle cx="16" cy="16" r="1.8" fill="#f4f1e8" />
+            <svg viewBox="0 0 32 32" width="28" height="28">
+              <rect className="brand-seal" width="32" height="32" rx="5" />
+              <text className="brand-serif" x="16" y="22.5" textAnchor="middle">
+                S
+              </text>
             </svg>
           </span>
           <span className="brand-name">StudyLoop</span>
@@ -81,13 +69,14 @@ export default async function HomePage() {
         <span className="milestone">M0 · Foundation</span>
       </header>
 
-      <main>
-        <section className="hero">
-          <p className="eyebrow">Self-hosted study workspace</p>
-          <h1>
-            Study, with the
-            <br />
-            <em>evidence in view.</em>
+      <main id="main">
+        <section className="hero" aria-labelledby="hero-heading">
+          <p className="eyebrow">Self-Hosted Study Workspace</p>
+          <h1 id="hero-heading">
+            Study, with the{" "}
+            <span className="hero-em">
+              <em>evidence in view.</em>
+            </span>
           </h1>
           <p className="lede">
             Turn your own documents into cited answers, active-recall practice, and spaced
@@ -96,10 +85,10 @@ export default async function HomePage() {
           </p>
         </section>
 
-        <section className="status-grid" aria-label="Foundation status">
+        <section className="status-grid" aria-labelledby="stack-status-heading">
           <div className="panel status-panel">
             <div className="panel-head">
-              <h2>Stack status</h2>
+              <h2 id="stack-status-heading">Stack Status</h2>
               {overall === "healthy" && <Badge tone="ok">All systems nominal</Badge>}
               {overall === "degraded" && <Badge tone="warn">Degraded</Badge>}
               {overall === "unreachable" && <Badge tone="error">API unreachable</Badge>}
@@ -148,15 +137,15 @@ export default async function HomePage() {
             </p>
           </div>
 
-          <aside className="panel note-panel">
-            <p className="note-label">What this milestone is</p>
+          <aside className="panel note-panel" aria-label="Milestone notes">
+            <p className="note-label">What This Milestone Is</p>
             <p className="note-body">
               A skeleton with contracts: Compose stack, append-only database migrations, a
               working health path, and the written rules for retrieval, evaluation, and the
               study agent.
             </p>
-            <div className="note-rule" />
-            <p className="note-label">What it is not yet</p>
+            <div className="note-rule" aria-hidden="true" />
+            <p className="note-label">What It Is Not Yet</p>
             <p className="note-body">
               There are no model calls, uploads, or quizzes here. Those land in M1 and M2 in
               that order — evaluation first, then the study loop.
@@ -181,34 +170,34 @@ export default async function HomePage() {
           </article>
 
           <article className="panel">
-            <p className="card-kicker">Up next · M1</p>
-            <h3>Grounded retrieval + evaluation</h3>
+            <p className="card-kicker">Up Next · M1</p>
+            <h3>Grounded Retrieval + Evaluation</h3>
             <ul className="steps">
               <li>
                 <span className="step-index">01</span>
                 <div>
-                  <strong>Ingest sources</strong>
+                  <strong>Ingest Sources</strong>
                   <p>Markdown/TXT and URLs, chunked and embedded through one provider boundary.</p>
                 </div>
               </li>
               <li>
                 <span className="step-index">02</span>
                 <div>
-                  <strong>Hybrid retrieval</strong>
+                  <strong>Hybrid Retrieval</strong>
                   <p>pgvector cosine + Postgres full-text, fused with reciprocal rank fusion.</p>
                 </div>
               </li>
               <li>
                 <span className="step-index">03</span>
                 <div>
-                  <strong>Cited answers that refuse</strong>
+                  <strong>Cited Answers That Refuse</strong>
                   <p>Every citation validated server-side; missing evidence is a first-class answer.</p>
                 </div>
               </li>
               <li>
                 <span className="step-index">04</span>
                 <div>
-                  <strong>Golden-set evaluation</strong>
+                  <strong>Golden-Set Evaluation</strong>
                   <p>Recall@k, MRR, grounding, refusal rate, latency and cost — with configs.</p>
                 </div>
               </li>
@@ -225,6 +214,20 @@ export default async function HomePage() {
         <p className="footer-meta">
           Read <code>README.md</code>, <code>ROADMAP.md</code>, and <code>docs/</code> in the
           repository for the full contracts and run commands.
+        </p>
+        <p className="colophon">
+          <span className="swatches" aria-hidden="true">
+            <span className="swatch swatch-accent" />
+            <span className="swatch swatch-paper" />
+            <span className="swatch swatch-ink" />
+            <span className="swatch swatch-ivory" />
+            <span className="swatch swatch-ok" />
+            <span className="swatch swatch-amber" />
+          </span>
+          <span>
+            Palette after Wada Sanzo, <cite>A Dictionary of Color Combinations</cite> (1933–34):
+            Carmine Red, Sulpher Yellow, Black, Ivory Buff, Dusky Green, Hay&apos;s Russet.
+          </span>
         </p>
       </footer>
     </div>
