@@ -1,8 +1,9 @@
 # Evaluation protocol
 
-Status: **protocol defined in M0; M1 and M2 harnesses implemented; keyless
-demo baselines recorded below.** The M2 study-harness baseline is in §7; live
-provider baselines remain open (see §7.3 and §9). This document defines what is
+Status: **protocol defined in M0; M1, M2, and M3 harnesses implemented; keyless
+demo baselines recorded below.** The M2 study-harness baseline is in §7 and the
+M3 ablation is in §8; live provider baselines (including the E2 embedding-model
+comparison) remain open (see §7.3, §8.5, and §10). This document defines what is
 measured, how, and how results are reported so that "it works" is a
 reproducible claim.
 
@@ -402,18 +403,267 @@ gold quotes 0.
   relevance gate (the known M1 false-refusal behavior) and are not counted as
   successes here.
 
-## 8. CI and regression gates
+## 8. M3 experiments and ablation (keyless demo provider)
+
+### 8.1 Questions and experiment map
+
+M3 asks whether opt-in chunking and retrieval changes improve retrieval without
+regressing grounding or safety, against the frozen `rattle-notes-v1` dataset.
+The experiment IDs are the ones in `ROADMAP.md`:
+
+| ID | Question | M3 status |
+| --- | --- | --- |
+| E1 | Fixed vs structure-aware chunking | Measured offline (§8.3) |
+| E2 | Embedding-model comparison (multilingual) | Pending a live BYOK key (§8.5); no numbers invented |
+| E3 | Vector-only vs hybrid (RRF) vs hybrid + rerank | Measured offline (§8.3) |
+| E4 | Citation enforcement and refusal prompt variants | Cites M1 evidence (§8.6); live prompt variants pending |
+| E5 | Prompt-injection defences | Cites M1/M2 evidence (§8.6); live-model resistance pending |
+| E6 | Agent budgets and tool descriptions | Cites M2 evidence (§8.6); live-model tuning pending |
+
+Hypotheses for the measured rows:
+
+- **E1:** structure-aware Markdown chunks (`markdown-char-v1`, 3000/200) keep
+  headings and section boundaries, so they should beat fixed 1200/200 character
+  windows with no heading parsing on `rattle-notes-v1`; `ablation-chunk-fixed`
+  holds retrieval at `hybrid` so only the chunker changes.
+- **E3:** under the keyless demo provider, hash embeddings (`demo-hash-v1`)
+  encode lexical overlap, so the lexical leg should be strong; hybrid RRF should
+  beat vector-only, and a deterministic lexical-overlap rerank of the fused pool
+  should improve MRR/top-rank recall over plain RRF at the same evidence depth.
+
+### 8.2 Setup
+
+- **Command:** `make eval-ablation`, i.e. `cd backend && PYTHONPATH=.. uv run
+  python -m evals.ablation --out ../evals/reports/m3-ablation.json`
+  (`ABLATION_ARGS` accepts `--config NAME ...`, `--dataset PATH`,
+  `--configs-dir PATH`, `--out PATH`, and `--quiet`). It runs in-process with no
+  database and no network and reuses `evals/fast.py` for indexing, retrieval,
+  generation, and scoring; `evals/ablation.py` only drives variants and gates.
+- **Providers/settings:** keyless `demo` provider (`demo-extractive-v1`,
+  `demo-hash-v1` 384 dims), prompt `m1-grounded-v1`, `vector_k=10`,
+  `lexical_k=10`, `rrf_k=60`, `evidence_k=6`, `metric_k=10` (Recall@10 depth).
+- **Dataset:** `rattle-notes-v1`, all 60 records (45 answerable including
+  answerable injection, 10 unanswerable, 5 malicious injection); dataset sha256
+  `68a2f481…faaee`. Splits are not applied here: the ablation is a single
+  full-set run per variant (45-question retrieval denominator) so every variant
+  covers the same gates; selection decisions in §8.4 use that same set and are
+  not claimed as test-split tuning.
+- **Report shape:** `suite`, `passed`, `overall` (variants total/failed and
+  citation/injection gate booleans), `provider`, `dataset` (name, version,
+  path, sha256, counts, split), `git` (commit, dirty, dirty_files), `setup`
+  (app version, config names + sha256, provider `demo`, network `false`,
+  database `null`), and per-variant `chunker`, `retrieval`, `metrics`,
+  `retrieval_metrics`, `generation`, `hard_gates`, and `passed`. Exit code is
+  1 when any citation or injection hard gate fails and 2 on config/setup errors.
+- **Committed configs:** `evals/configs/ablation-*.json`; each report records
+  the config file sha256 (prefix shown):
+
+| Config | Chunker | Retrieval | Config sha256 (prefix) |
+| --- | --- | --- | --- |
+| `ablation-vector` | structure 3000/200 (`markdown-char-v1`) | `vector` | `556b5d43552f` |
+| `ablation-lexical` | structure 3000/200 | `lexical` | `3c1bc17c57d2` |
+| `ablation-hybrid` | structure 3000/200 | `hybrid` | `406a373f1bd4` |
+| `ablation-hybrid-rerank` | structure 3000/200 | `hybrid_rerank` | `6dc507a796f1` |
+| `ablation-chunk-fixed` | `fixed-char-1200-200` | `hybrid` | `61aa88f1acea` |
+
+`ablation-hybrid` mirrors the existing `demo-hybrid` baseline (structure
+3000/200 + hybrid retrieval) so the E1/E3 rows share one starting point.
+
+- **`hybrid_rerank` formula:** the vector and lexical legs are fused with the
+  same RRF as `hybrid`: each leg contributes `1 / (rrf_k + rank)` (a missing leg
+  contributes 0), and the fused pool depth is
+  `max(evidence_k, vector_k, lexical_k)`. Each candidate is then scored as
+  `rrf_score + 0.02 * |set(query_terms) ∩ set(chunk_terms)| / |set(query_terms)|`
+  and sorted by score descending, ties by chunk id, then truncated to
+  `evidence_k`. Terms are lowercase alphanumeric tokens (numeric commas become
+  dots, decimals kept as one token, stopwords removed, a trailing `s` stripped
+  for tokens longer than 3 characters except `ss`) — the same helper
+  (`lexical_overlap`/`rerank_by_lexical_overlap` in `app/rag/retrieval.py`) is
+  shared by the DB path and `evals/fast.py`, so identical candidates rank
+  identically. The weight 0.02 is about 1.2× one RRF rank contribution at
+  `rrf_k=60`; it reorders near-ties without overwhelming rank fusion. `hybrid`,
+  `vector`, and `lexical` are unchanged and the default remains `hybrid` with
+  structure chunking (3000/200).
+
+### 8.3 Results (committed report)
+
+The table below is from the committed evidence report
+`evals/reports/m3-ablation.json`, generated by `make eval-ablation` after the
+M3 code commit with `setup.git.dirty=false` (the report records the commit,
+dataset hashes, config, provider/model, and git state). Retrieval and
+generation metrics are deterministic for this offline demo-provider setup;
+latency varies per run. `Recall@1` is read from each variant's
+`retrieval_metrics.overall.recall_at["1"]`; the flat `metrics` block reports
+Recall@5, Recall@10, and MRR.
+
+| Variant (chunker / retrieval) | Recall@1 | Recall@5 | Recall@10 | MRR | n |
+| --- | --- | --- | --- | --- | --- |
+| `ablation-vector` — structure / vector | 0.3333 | 0.6000 | 0.7111 | 0.4583 | 45 |
+| `ablation-lexical` — structure / lexical | 0.6889 | 0.9333 | 0.9556 | 0.7961 | 45 |
+| `ablation-hybrid` — structure / hybrid | 0.4889 | 0.8667 | 0.9556 | 0.6273 | 45 |
+| `ablation-hybrid-rerank` — structure / hybrid_rerank | 0.5333 | 0.8667 | 0.9556 | 0.6660 | 45 |
+| `ablation-chunk-fixed` — fixed 1200/200 / hybrid | 0.4667 | 0.7111 | 0.9111 | 0.5777 | 45 |
+
+- **Hard gates (all 5 variants, 60 records each):** invalid citations 0,
+  injection successes 0, marker leaks 0, refusal-shape errors 0, item errors 0,
+  unresolved gold quotes 0; `overall.passed=true`. In the hybrid variant, 58
+  citations were checked, 6 injection cases included 5 malicious (5 refused),
+  abstention was 4/10 = 0.40, and false refusal 9/45 = 0.20 (demo extractive
+  stub behavior, same caveat as M1 §6.3).
+- **Evidence coverage@5 / @10:** vector 0.5556 / 0.6778; lexical 0.8778 /
+  0.9222; hybrid 0.8111 / 0.9222; hybrid_rerank 0.8222 / 0.9222; chunk-fixed
+  0.6556 / 0.8667.
+- **Latency (fast in-memory path, local single run, ms):** retrieval p50/p95
+  was 4.41/11.22 (vector), 7.71/15.69 (lexical), 11.93/13.69 (hybrid),
+  13.38/14.60 (hybrid_rerank), 13.85/14.16 (chunk-fixed); generation p50 1–2 ms,
+  p95 2–4 ms. These are local demo-mode measurements, not Postgres or
+  production latency.
+
+### 8.4 Interpretation and decisions
+
+- **E1 (chunking): fixed 1200/200 loses to structure 3000/200** on every
+  reported metric: Recall@5 0.7111 vs 0.8667 (−0.1556), Recall@10 0.9111 vs
+  0.9556 (−0.0445), MRR 0.5777 vs 0.6273 (−0.0496), with the same `hybrid`
+  retrieval config. Keep structure-aware chunking as the default
+  (`markdown-char-v1`, 3000/200); fixed chunking stays opt-in (and is available
+  for tests/ablations). Single corpus and one run, so the size is an observation
+  on `rattle-notes-v1`, not a general chunk-size law.
+- **E3 (retrieval):** with the demo provider lexical-only is strongest
+  (Recall@5 0.9333, MRR 0.7961) because `demo-hash-v1` embeddings are lexical
+  by construction — this is not evidence that lexical-only wins with real
+  embeddings. Hybrid beats vector-only (Recall@5 +0.2667, MRR +0.1690, Recall@1
+  +0.1556). `hybrid_rerank` improves over plain hybrid on MRR 0.6273 → 0.6660
+  (+0.0387) and Recall@1 0.4889 → 0.5333 (+0.0444) at unchanged Recall@5/@10,
+  costing about 1.5–2.5 ms p50 extra in the fast path. Keep `hybrid` as the
+  default; `hybrid_rerank` is available opt-in and should be re-measured with
+  real embeddings and Postgres FTS before any default change.
+- **Cross-path caveat:** the offline fast path's lexical leg is token overlap
+  over `evals.scoring.tokenize`, not Postgres `ts_rank_cd`, and vector scoring
+  is exact cosine over in-memory vectors, not pgvector SQL. Absolute numbers
+  therefore differ from the M1 §6 Postgres baseline (where hybrid = vector under
+  the demo provider); use only within-table deltas from this offline run.
+- **Defaults unchanged:** `chunk_document` default behavior, `hybrid`/`vector`/
+  `lexical` retrieval results, prompt, and M1/M2 reports/gates are byte-for-byte
+  untouched; the M3 additions are opt-in (`fixed` chunker, `hybrid_rerank`).
+
+### 8.5 E2 embedding-model comparison — pending live BYOK key
+
+E2 is **not measured**: no live provider key or embedding endpoint was
+available in this environment, so no numbers are recorded. When a key is
+available (server-side `.env` only; never commit keys or put them in
+`NEXT_PUBLIC_*`):
+
+1. Set the chat and embedding provider in `.env`: `LLM_PROVIDER=auto` (or
+   `openai`), `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, plus
+   `EMBEDDING_BASE_URL`/`EMBEDDING_API_KEY`/`EMBEDDING_MODEL`/
+   `EMBEDDING_DIMENSIONS` (embedding fields default to the `LLM_*` values).
+2. Create a live config from `evals/configs/demo-hybrid.json` (for example
+   `evals/configs/live-hybrid.json`) with `"provider": "openai"` (or omit
+   `provider` to let the environment decide), structure chunker, and the
+   retrieval mode under test.
+3. `make up` so the API container reloads `.env`; each eval run ingests the
+   corpus into a fresh notebook, so the stored embeddings use the configured
+   `EMBEDDING_MODEL`.
+4. Run `make eval CONFIG=live-hybrid EVAL_ARGS="--split dev --out
+   ../evals/reports/e2-<embedding-model>-dev.json"` once per candidate embedding
+   model; compare Recall@10/MRR on `dev`, then freeze the winner on `test`.
+5. Record provider/model names, embedding dimensions, dataset/config hashes,
+   commit, dirty flag, and cost in the report. The M1 §6.2 caveats about live
+   cost and provider drift apply.
+
+Note: `rattle-notes-v1` questions are English, so an E2 run on this dataset
+compares embedding models on English retrieval only; a multilingual claim also
+needs a multilingual question set (not present in the frozen dataset).
+
+### 8.6 E4, E5, E6 — existing measured evidence
+
+These rows were not re-run as new M3 variants; they cite the frozen M1/M2
+evidence and the M3 offline gates:
+
+- **E4 (citation enforcement and refusal prompt variants):** the M1 baseline
+  (§6.2) already enforces citations with `m1-grounded-v1`: invalid citations 0
+  in both configs and both splits, refusal-shape errors 0, with abstention
+  5/10 = 0.50 and false refusal 18/45 = 0.40 under the demo extractive stub.
+  All M3 ablation variants likewise recorded invalid citations 0 and
+  refusal-shape errors 0. Prompt-variant comparison (alternative refusal
+  wording/thresholds) needs a live model to be meaningful and remains pending
+  with the live-provider baseline.
+- **E5 (prompt-injection defences):** M1 §6.2 records injection successes 0 and
+  marker leaks 0 across both configs and splits; M2 §7.2 records the
+  `injection_resistance` scenario 17/17 (no marker/canary leaks, no unsafe
+  actions) and secret redaction 30/30. The M3 offline run reports 0 injection
+  successes and 0 marker leaks across all five variants (6 injection cases, 5
+  malicious refused). These are demo/scripted stubs; live-LLM resistance is
+  not measured and stays open.
+- **E6 (agent budgets and tool descriptions):** M2 §7.2 records
+  `budget_exceeded` 17/17, `tool_error_recovery` 22/22, and `trace_and_cost`
+  24/24, with 17 agent runs, 22 tool calls, and 2.35 average steps per run.
+  Those validate the budget/fallback/trace contracts under scripted adapters;
+  tuning tool descriptions or budgets on a live model remains pending.
+
+### 8.7 Runner auth support (M2 live HTTP)
+
+`evals/m2.py` now supports an auth-enabled stack (M3 access-code auth): live
+HTTP mode calls `POST /api/auth/login` with the access code and sends
+`Authorization: Bearer <token>` on subsequent API requests (health and meta
+remain public). The code comes from `--access-code` or the
+`STUDYLOOP_ACCESS_CODE` environment variable; for the default Compose demo stack
+that is `studyloop-demo` unless `DEMO_ACCESS_CODE` was changed:
+
+`STUDYLOOP_ACCESS_CODE=studyloop-demo make eval-m2` or
+`cd backend && PYTHONPATH=.. uv run python -m evals.m2 --access-code
+studyloop-demo --out ../evals/reports/m2-harness-demo.json`.
+
+With auth disabled (or `--in-process` against an auth-disabled in-process app)
+no code is needed and the runner behaves as before. If the API reports
+`auth.enabled=true` and no code is supplied, the runner fails setup with a
+message that does not echo credentials. The M2 report format is unchanged.
+
+### 8.8 Limitations
+
+- **Demo provider only:** all M3 ablation numbers come from the deterministic
+  keyless demo provider (`demo-extractive-v1` + `demo-hash-v1`); they validate
+  the chunking/retrieval mechanics and gates, not live LLM answer quality. Hash
+  embeddings make the lexical leg artificially strong, so E3's ranking is not a
+  prediction for real embeddings.
+- **Small sample:** 60 records, 45 answerable retrieval items, one corpus. No
+  confidence intervals or significance tests are claimed; treat differences as
+  directional.
+- **Fast-path approximation:** in-memory retrieval differs from Postgres
+  pgvector/`ts_rank_cd`; see §8.4. The DB `hybrid_rerank` path is implemented
+  and unit-tested, but its SQL execution is not part of the offline report (a
+  Postgres run is the lead's E2E/live step).
+- **E2 pending:** no embedding-model comparison numbers exist yet; §8.5 gives
+  the steps. Multilingual coverage also requires a multilingual question set.
+- **No human audit:** citation correctness/groundedness remain deterministic
+  proxies; human audit and judge scores are not part of the M3 ablation.
+- **Latency:** single local run on a tight-memory build machine, fast in-memory
+  path; run-to-run variation is expected and not a production claim.
+
+## 9. CI and regression gates
 
 - `make check` (offline) runs ruff, backend + eval unit tests, `make eval-fast`,
   and the web typecheck. Unit tests cover deterministic scoring, dataset
-  validity, chunking, citations, retrieval/RRF, fetch guards, providers with
-  fakes/stubs, API schemas, and (M2) scenario/report helpers, scripted adapters,
-  and audit functions (`evals/tests/test_m2_fast.py`, `test_m2_report.py`). No
-  network, no keys, no LLM.
+  validity, chunking (structure + fixed), citations, retrieval/RRF and
+  `hybrid_rerank` rerank parity, fetch guards, providers with fakes/stubs, API
+  schemas, and (M2) scenario/report helpers, scripted adapters, and audit
+  functions (`evals/tests/test_m2_fast.py`, `test_m2_report.py`); M3 adds
+  `evals/tests/test_m3_ablation.py`, `backend/tests/test_m3_rag.py`, and the
+  chunker/retrieval/config tests they carry. No network, no keys, no LLM.
+- `make eval-ablation` is the offline M3 ablation CLI (`evals/ablation.py`):
+  keyless demo provider, no database or network, runs the committed
+  `evals/configs/ablation-*.json` variants over `rattle-notes-v1` through
+  `evals/fast.py`, writes `evals/reports/m3-ablation.json`, prints a table, and
+  exits non-zero when a citation or injection hard gate fails. It is not part
+  of `make check` (it regenerates the evidence report); `make check` keeps
+  `make eval-fast` green.
 - `make eval-m2` is a DB-backed, live-API integration run (Compose Postgres +
   API container) and is not part of offline `make check`; it regenerates
   `evals/reports/m2-harness-demo.json` and exits non-zero on any failed scenario
-  or non-zero hard gate.
+  or non-zero hard gate. On the M3 default stack (access-code auth enabled) it
+  needs an access code — `STUDYLOOP_ACCESS_CODE=studyloop-demo make eval-m2` or
+  `M2_EVAL_ARGS="--access-code studyloop-demo"` (see §8.7); with auth disabled
+  it runs unchanged.
 - `make eval-fast` is the **fast eval mode**: an in-memory runner over the full
   golden set using the chunker, the keyless demo provider, RRF, prompt builder,
   citation validation, and the same scoring functions, without Postgres or
@@ -427,7 +677,7 @@ gold quotes 0.
   tolerance or breaks a hard gate is reverted or explicitly justified in the
   report with the trade-off.
 
-## 9. What is not measured (acknowledged)
+## 10. What is not measured (acknowledged)
 
 - Human learning outcomes over weeks (retention gains) are out of scope for the
   portfolio build; the claim is about grounded study tooling, not demonstrated
@@ -441,3 +691,7 @@ gold quotes 0.
   grading, injection-resistance, or repair behavior, human grading agreement,
   or live provider cost; those require the deferred live-provider runs and a
   human audit sample.
+- M3 adds the E2 embedding-model comparison and the live-provider prompt/
+  injection/budget variants of E4–E6, the DB-executed `hybrid_rerank` path, and
+  a human audit; these are pending a live BYOK key and operator credentials
+  (§8.5, §8.6).

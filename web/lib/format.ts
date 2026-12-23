@@ -205,6 +205,32 @@ export function formatCost(costUsd: number | null | undefined): string {
   return `$${costUsd >= 0.01 ? costUsd.toFixed(4) : costUsd.toFixed(6)}`;
 }
 
+/**
+ * Configured USD caps/limits (daily spend cap, price table). Distinct from
+ * `formatCost`, which reports measured spend and never invents a zero.
+ */
+export function formatUsdAmount(amountUsd: number | null | undefined): string {
+  if (amountUsd === null || amountUsd === undefined || !Number.isFinite(amountUsd)) {
+    return "—";
+  }
+  return `$${amountUsd >= 0.01 ? amountUsd.toFixed(2) : amountUsd.toFixed(4)}`;
+}
+
+/** Human window label for the observability dashboard (hours → "24 hours" / "7 days"). */
+export function formatWindowHours(hours: number): string {
+  if (!Number.isFinite(hours) || hours <= 0) {
+    return "24 hours";
+  }
+  if (hours === 24) {
+    return "24 hours";
+  }
+  if (hours % 24 === 0) {
+    const days = Math.round(hours / 24);
+    return `${days} ${days === 1 ? "day" : "days"}`;
+  }
+  return `${Math.round(hours)} hours`;
+}
+
 /** Clamp a 0..1 ratio to a whole-number percentage label. */
 export function percentLabel(ratio: number | null | undefined): string {
   if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) {

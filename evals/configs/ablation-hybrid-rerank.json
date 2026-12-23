@@ -1,0 +1,18 @@
+{
+  "name": "ablation-hybrid-rerank",
+  "description": "M3 E3 treatment: hybrid RRF fused pool reranked with lexical-overlap bonus (weight 0.02), structure chunking (3000/200).",
+  "provider": "demo",
+  "retrieval": {
+    "mode": "hybrid_rerank",
+    "vector_k": 10,
+    "lexical_k": 10,
+    "rrf_k": 60,
+    "evidence_k": 6
+  },
+  "chunker": {
+    "strategy": "structure",
+    "max_chars": 3000,
+    "overlap_chars": 200
+  },
+  "metric_k": 10
+}

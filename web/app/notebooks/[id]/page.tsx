@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { ApiErrorPanel } from "@/components/api-error-panel";
@@ -17,6 +17,7 @@ import { SourceList } from "@/components/source-list";
 import { Stamp } from "@/components/stamp";
 import { StudyTabs, asStudyTab, notebookTabHref } from "@/components/study-tabs";
 import { ApiError, getMeta, getNotebook } from "@/lib/api";
+import { requireSession } from "@/lib/auth";
 import {
   formatDate,
   providerHeaderNote,
@@ -112,6 +113,21 @@ export default async function NotebookPage({ params, searchParams }: PageProps) 
   const quizId = firstParam(query.quiz);
   const runId = firstParam(query.run);
 
+  // M3: guard before reading data so signed-out visitors cannot probe notebooks.
+  const selfParams = new URLSearchParams();
+  if (tab !== "library") {
+    selfParams.set("tab", tab);
+  }
+  if (quizId) {
+    selfParams.set("quiz", quizId);
+  }
+  if (runId) {
+    selfParams.set("run", runId);
+  }
+  const selfQuery = selfParams.toString();
+  const selfPath = `/notebooks/${encodeURIComponent(id)}${selfQuery ? `?${selfQuery}` : ""}`;
+  const authState = await requireSession(selfPath);
+
   // Fetch notebook detail and capability meta in parallel.
   const [notebookResult, metaResult] = await Promise.allSettled([
     getNotebook(id),
@@ -122,13 +138,17 @@ export default async function NotebookPage({ params, searchParams }: PageProps) 
 
   if (notebookResult.status === "rejected") {
     const error = asApiError(notebookResult.reason);
+    // Session expired between the guard and the read: sign in again, then return.
+    if (error.status === 401) {
+      redirect(`/login?next=${encodeURIComponent(selfPath)}`);
+    }
     // 422 here means the route id is not a valid notebook id: treat it as missing.
     if (error.status === 404 || error.status === 422) {
       notFound();
     }
     return (
       <div className="page">
-        <Masthead />
+        <Masthead auth={authState} current="library" />
         <main id="main">
           <header className="workspace-head">
             <Link className="back-link" href="/">
@@ -239,11 +259,19 @@ export default async function NotebookPage({ params, searchParams }: PageProps) 
     }
   }
 
+  // A tab read that hit a 401 means the session expired mid-page: re-authenticate.
+  const unauthorized = [quizzesError, selectedQuizError, reviewError, progressError].find(
+    (error) => error?.status === 401,
+  );
+  if (unauthorized) {
+    redirect(`/login?next=${encodeURIComponent(selfPath)}`);
+  }
+
   const selectedQuizHref = `${retryHref}&quiz=${encodeURIComponent(quizId ?? "")}`;
 
   return (
     <div className="page">
-      <Masthead />
+      <Masthead auth={authState} current="library" />
 
       <main id="main">
         <header className="workspace-head">

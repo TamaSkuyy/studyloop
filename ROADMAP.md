@@ -237,29 +237,101 @@ while the step list shows all recorded steps; budget/invalid/error assistant
 badges and reduced-motion/prefers-contrast styling were not live-exercised in
 the browser. See README "Status and limitations".
 
-### M3 — Portfolio hardening + public demo
+### M3 — Portfolio hardening + public demo (implemented locally 2026-12-23; hosted URL + live baselines pending operator)
 
 Goal: make the project runnable and legible to someone reviewing it in ten
 minutes.
 
+> **Status:** the M3 hardening is implemented and verified locally: single-user
+> access-code auth with stateless HMAC bearer tokens and HttpOnly session
+> cookies, per-IP sliding-window limits plus daily request/token caps and a
+> fail-closed USD spend cap (when prices are configured), structured JSON logs,
+> `request_events` / `provider_calls` ledgers, an observability dashboard, a
+> deterministic seeded demo notebook with `make demo`, offline retrieval and
+> chunking ablations with a committed report, a README case study, and a CI
+> workflow. **The public URL is not deployed from this repository** (the
+> TLS/reverse-proxy recipe is in `docs/DEMO.md` §5), and **live BYOK baselines,
+> E2 embeddings, and human citation/grading audits remain open** because no
+> provider key or model was available in `.env` on the build machine (the same
+> recorded gap as M1/M2). The hosted demo and live comparisons are therefore
+> "operator step pending", not waived.
+
 **Scope**
 
-- UI polish: empty/loading/error states, responsive layout, accessibility,
-  seeded demo notebook and corpus.
-- Public single-user demo behind auth, rate limits, and a hard spend cap.
-- Observability: trace/cost dashboard, structured logs, error reporting.
-- Experiments: chunking strategy, embedding model, vector-only vs hybrid,
-  reranking; ablation table with configs.
-- README case study: architecture diagram, measured results, trade-offs,
-  limitations, reproduction commands, 2–3 minute demo video.
-- CI: lint, tests, web build, eval gate.
+- [x] UI polish: empty/loading/error/not-found states, responsive layout
+  verified at 1280 px and 390 px, keyboard/focus checks, seeded demo notebook
+  and original corpus (`backend/app/demo_corpus/`).
+- [x] Single-user demo behind auth, rate limits, and hard spend caps: access
+  code login (`AUTH_ENABLED`, `DEMO_ACCESS_CODE`), HMAC session tokens,
+  per-IP general/heavy/login buckets with `Retry-After`, daily request/token
+  caps from the `provider_calls` ledger, optional USD cap from a price table,
+  fail-closed `503` when the ledger is unreadable, security headers, and a Next
+  request guard that redirects signed-out pages to `/login`.
+- [x] Observability: `/observability` dashboard and
+  `GET /api/observability/summary?hours=24|168|720`, windowed request/error/
+  latency aggregates, provider calls/tokens/cost, agent run outcomes, retrieval
+  previews, recent runs/errors with notebook links, JSON `http_request` /
+  `app_error` logs, secret redaction, best-effort ledger writes.
+- [x] Experiments: five offline retrieval/chunking configurations
+  (`evals/configs/ablation-*.json`) and `make eval-ablation` with a table and
+  committed report `evals/reports/m3-ablation.json`; protocol and caveats in
+  `docs/EVALUATION.md` §8.4.
+- [x] README case study: architecture diagram, measured results, trade-offs,
+  limitations, reproduction commands, M3 screenshots, and a 2–3 minute
+  narrated-by-caption demo video (`docs/demo-walkthrough.mp4`).
+- [x] CI: `.github/workflows/ci.yml` (backend lint/test, web typecheck/build,
+  offline eval gate). The workflow was written and its commands run locally,
+  but the workflow itself has not executed on GitHub (no remote in this
+  environment).
+- [x] Demo operations: `make seed` (idempotent), `make seed SEED_ARGS=--reset`,
+  `make demo`, `docs/DEMO.md` operator/public-deployment/troubleshooting guide,
+  and `make smoke` updated for auth.
 
 **Acceptance criteria**
 
-- A reviewer can open the demo, ask a cited question, take a quiz, see progress
-  and a trace; README reports numbers with configs and sample sizes.
-- `make check` and the eval gate are green; public URL does not leak keys and
-  cannot produce unbounded provider spend (verified limits).
+- [x] A reviewer can open the local demo, sign in, ask a cited question, take a
+  quiz, see progress and a trace, and inspect the observability dashboard.
+  Verified by headless-Chromium E2E against the Compose stack on the clean
+  seeded notebook (login with wrong then correct code, grounded Ask with
+  citation, quiz answer + feedback + mastery change, flashcard rating, progress,
+  assistant grounded answer + run trace, observability, sign-out, guard
+  redirects, 390 px overflow checks) and captured in
+  `docs/screenshot-m3-*.jpg` + `docs/demo-walkthrough.mp4`.
+- [x] README reports measured numbers with configs and sample sizes: M1/M2
+  keyless baselines (unchanged reports), M3 ablations (`n=45` answerable
+  questions, 60 golden records, 5 variants, report includes dataset hash,
+  provider/model, config hashes, and git commit/dirty state), M2 harness
+  (16 scenarios, 382 assertions), and an explicit open-gaps list. No live-LLM
+  quality claim is made from demo-provider runs.
+- [x] `make check` exits 0 (ruff, `tsc --noEmit`, 485 offline tests, 60-record
+  `eval-fast` gates); `make test-integration` passes 53 DB-backed tests;
+  `make web-build` succeeds; `make eval-m2` passes 16 scenarios against the
+  live API; `make eval-ablation` passes all hard gates. `make smoke` covers
+  health/meta/auth/seed/compose config and the live limit/observability checks
+  are covered by `test_m3_limits.py`, `test_m3_observability.py`, and
+  `test_m3_integration.py` (401/redirect, 429 + `Retry-After`, fail-closed 503,
+  no secrets in logs/events, auth on/off).
+- [x] Keys and spend stay bounded: provider keys are server-side only; the
+  access code, session tokens, bearer headers, and provider keys are never
+  logged, traced, or returned to the browser; provider calls are metered before
+  and after the adapter boundary; daily caps are enforced against the ledger
+  and fail closed. Verified by unit/integration tests and live smoke; verified
+  in this environment with the keyless demo provider (a keyed public deployment
+  still requires the operator's own secrets and price table).
+
+**Known M3 limitations:** no hosted public URL is deployed from this
+repository (local Compose only; recipe in `docs/DEMO.md` §5); auth is one shared
+access code with stateless bearer tokens and a process-local per-IP limiter, so
+one API worker is assumed and there are no per-user accounts or roles; the
+observability dashboard is visible to every signed-in user; there is no CSRF
+token (the cookie is `HttpOnly; SameSite=Lax`, the API requires the
+`Authorization` header, and mutations are same-origin server actions); the USD
+spend cap only applies when input/output token prices are configured, otherwise
+cost is reported as unavailable; request/provider ledgers have no automatic
+retention job; the demo-provider ablations use lexical hash embeddings, so they
+validate pipeline mechanics rather than live embedding quality; CI has not run
+on a remote; the demo video is silent (captions only) and recorded at 1280×800;
+the browser E2E and screenshots use the keyless demo provider, not a live LLM.
 
 ### Stretch (only after M3)
 

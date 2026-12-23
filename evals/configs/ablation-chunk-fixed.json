@@ -1,0 +1,18 @@
+{
+  "name": "ablation-chunk-fixed",
+  "description": "M3 E1 treatment: fixed character-window chunking (1200/200, no heading parsing) with hybrid RRF retrieval; compares against ablation-hybrid (structure 3000/200).",
+  "provider": "demo",
+  "retrieval": {
+    "mode": "hybrid",
+    "vector_k": 10,
+    "lexical_k": 10,
+    "rrf_k": 60,
+    "evidence_k": 6
+  },
+  "chunker": {
+    "strategy": "fixed",
+    "max_chars": 1200,
+    "overlap_chars": 200
+  },
+  "metric_k": 10
+}

@@ -1,5 +1,5 @@
 /**
- * StudyLoop M1 + M2 API contract types.
+ * StudyLoop M1 + M2 + M3 API contract types.
  *
  * Shared by the server-side API client, server actions, and client
  * components. Keep this module free of runtime code so it is safe to import
@@ -37,6 +37,8 @@ export type Meta = {
   provider: ProviderInfo;
   retrieval: RetrievalMeta;
   prompt_version: string;
+  /** M3: present once the API supports access-code auth; treated as disabled when absent. */
+  auth?: { enabled: boolean };
 };
 
 export type NotebookSummary = {
@@ -385,3 +387,126 @@ export type GradeState = { ok: true; result: GradeResult } | { ok: false; error:
 export type ReviewState = { ok: true; result: ReviewResult } | { ok: false; error: string };
 
 export type AgentChatState = { ok: true; response: AgentChatResponse } | { ok: false; error: string };
+
+/* -------------------------------------------------------------------------- */
+/* M3: auth, session, and observability                                       */
+/* -------------------------------------------------------------------------- */
+
+/** Resolved server-side auth state used for auth-aware rendering and guards. */
+export type AuthState = {
+  authEnabled: boolean;
+  authenticated: boolean;
+  subject: string | null;
+};
+
+/** Server-action state for the `/login` form. */
+export type LoginState = { error: string | null };
+
+export type ObservabilityProvider = {
+  name: string;
+  chat_model: string;
+  embedding_model: string;
+};
+
+export type ObservabilityRequests = {
+  total: number;
+  errors: number;
+  error_rate: number;
+  avg_latency_ms: number | null;
+};
+
+/** Cost fields shared by provider usage, agent runs, and today's totals. */
+export type ObservabilityCost = {
+  estimated_cost_usd: number | null;
+  cost_available: boolean;
+};
+
+export type ObservabilityProviderUsage = ObservabilityCost & {
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+};
+
+export type ObservabilityAgent = ObservabilityCost & {
+  runs: number;
+  completed: number;
+  refused: number;
+  budget_exceeded: number;
+  invalid_output: number;
+  error: number;
+  input_tokens: number;
+  output_tokens: number;
+  avg_latency_ms: number | null;
+};
+
+export type ObservabilityRetrieval = {
+  runs: number;
+  avg_latency_ms: number | null;
+};
+
+export type ObservabilityLimits = {
+  daily_request_limit: number;
+  daily_token_limit: number;
+  spend_cap_usd: number;
+  rate_limit_requests_per_minute: number;
+  rate_limit_heavy_per_minute: number;
+};
+
+export type ObservabilityToday = ObservabilityCost & {
+  provider_calls: number;
+  total_tokens: number;
+  limits: ObservabilityLimits;
+};
+
+export type ObservabilityErrorItem = {
+  created_at: string;
+  route: string;
+  status: number;
+  error_code: string | null;
+  message: string | null;
+};
+
+/**
+ * Additive `notebook_id` / `notebook_title` fields are populated by the M3 API
+ * when the run belongs to a notebook; render links only when present.
+ */
+export type ObservabilityRunItem = {
+  id: string;
+  status: string;
+  result_kind: string | null;
+  model: string;
+  latency_ms: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number | null;
+  created_at: string;
+  notebook_id?: string | null;
+  notebook_title?: string | null;
+};
+
+export type ObservabilityRetrievalItem = {
+  id: string;
+  conversation_id: string;
+  query_preview: string;
+  latency_ms: number;
+  created_at: string;
+  notebook_id?: string | null;
+  notebook_title?: string | null;
+};
+
+/** GET /api/observability/summary?hours=N (M3 spec §5). */
+export type ObservabilitySummary = {
+  window_hours: number;
+  generated_at: string;
+  auth: { enabled: boolean };
+  provider: ObservabilityProvider;
+  requests: ObservabilityRequests;
+  provider_usage: ObservabilityProviderUsage;
+  agent: ObservabilityAgent;
+  retrieval: ObservabilityRetrieval;
+  today: ObservabilityToday;
+  recent_errors: ObservabilityErrorItem[];
+  recent_runs: ObservabilityRunItem[];
+  recent_retrievals: ObservabilityRetrievalItem[];
+};

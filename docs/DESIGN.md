@@ -297,6 +297,100 @@ workspace", lines ~1734–3330) reusing existing tokens (`--ink`, `--ink-soft`,
   `min-height` ≥ 44px tap targets; `prefers-reduced-motion` and
   `prefers-contrast` blocks were extended for M2 selectors.
 
+### M3 additions (trust & observability)
+
+Scope: `web/**` only. Extends "Seal & Paper" with **no new palette colors (0 new
+hex values), no gradients, shadows, glass, or webfonts**. M3 CSS is one
+commented section in `web/app/globals.css` ("M3 · Trust & observability",
+lines ~3333–3842, after the M2 section) reusing existing tokens (`--ink`,
+`--ink-soft`, `--muted`, `--paper`, `--paper-deep`, `--card`, `--line`,
+`--line-strong`, `--accent`, `--red`, `--red-soft`, `--ok`, `--ok-soft`,
+`--ok-line`, `--amber`, `--amber-soft`, `--warn-line`, `--focus`,
+`--serif`/`--sans`/`--mono`, `--radius`, `--stamp-radius`).
+
+- **Masthead (signed in / signed out):** `.topbar-right` groups nav + session
+  controls. `.topnav` holds `Library` and `Observability` links (`.topnav-link`,
+  accent underline + `aria-current="page"` for the active one);
+  `.session-controls` shows the mono note `Signed in · <subject>` and a
+  `.logout-form` with the ink-outlined `Sign out` button. On an auth-disabled
+  stack the session note and logout are hidden, leaving the nav links; the
+  library keeps its `M3 · Trust & Observability` stamp.
+- **Sign-in page (`/login`):** paper/ink masthead + compact hero
+  (`.login-hero`, `.login-panel`, `.login-form`), a flat `--card` sheet with a
+  carmine left rule, one password field (`name="access_code"`, `id="access-code"`,
+  `autocomplete="current-password"`, `.field`), an inline hint telling the
+  learner the code is set by the operator and to ask them for it (the page
+  never names the operator env var or echoes the literal default code — the
+  README demo section documents both — and nothing is logged), hidden `next`
+  (safe internal path only), primary `Open the library`
+  button (`Checking code…` while pending), and `FormNotice` / `role="alert"`
+  error copy for wrong-code, rate-limited, and auth-disabled states.
+  `.login-notes` is a small Ivory Buff `.panel-note` list (local-first, browser
+  session cookie, sign-in rate-limited); `.login-next-note` names the page the
+  learner was heading to when a safe `next` is present.
+- **Observability (`/observability`):** `.obs-stack` page column;
+  `.window-tabs` / `.window-tab` segmented window switch (24 hours / 3 days /
+  7 days; URL `?hours=24|72|168`), mono labels. Top tiles reuse `.stat-grid` / `.stat-card` /
+  `.stat-label` / `.stat-value` / `.stat-note` (Today against limits,
+  requests/errors/latency, agent runs, provider calls). "Today against limits"
+  uses `.obs-meter` + `.obs-meter-fill` (`role="meter"`,
+  `aria-valuenow/min/max` + `aria-valuetext`; fill is `--ok` under 80%, `--amber` at 80–99%,
+  `--red` at/over the cap) and `.obs-limit-list` / `.obs-limit` for daily
+  request limit, daily token limit, spend cap, and per-minute rate limits.
+  Cost/spend is shown as **`cost unavailable — no price table`** whenever
+  `cost_available` is false (never an invented zero); the spend-cap note reads
+  "no price table is configured, so spend cannot be measured or checked".
+  Provider usage, recent errors, recent runs, and recent retrievals are flat
+  `.panel` sheets in `.obs-two-col` (two columns ≥ 900px, stacked below).
+  Recent runs/retrievals render `.obs-list` / `.obs-item` rows with status
+  stamps (reusing `.stamp-*`), model/result-kind tags, timestamps, short ids
+  (`.obs-code`), run links only when `notebook_id` is present (`.obs-link` →
+  `/notebooks/<id>?tab=assistant&run=<id>`), and short query previews
+  (`.obs-message`, truncated with a `title` attribute). Empty states are
+  honest copy: no requests/runs/retrievals/errors yet, and errors/retrievals are
+  only recorded when enabled on the API (error rows are 5xx server errors only;
+  4xx/429 such as wrong-code 401s and rate limits are answered in the moment
+  and never become error rows, so a clean dashboard shows the honest empty
+  state). `.obs-boundaries` and `.obs-privacy`
+  state the limits: aggregate counts + short query previews, no prompts,
+  tokens, secrets, or access codes; no price table → cost unavailable.
+  `.obs-item-tags` wraps at 390px; long model names/ids break inside the row;
+  the page passes only `hours=24|72|168` (24 hours / 3 days / 7 days).
+- **Auth-aware guard:** `web/lib/auth-shared.ts` holds the pure constants and
+  helpers (`SESSION_COOKIE_NAME = "studyloop_session"`, `LOGIN_PATH = "/login"`,
+  `safeNextPath` rejecting external/loop paths); `web/lib/auth.ts` (server-only)
+  reads the cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` only when
+  `COOKIE_SECURE=true`), calls `/api/auth/session`, and `requireSession(nextPath)`
+  redirects to `/login?next=` only when `auth.enabled` is true and the session
+  is not authenticated; the login/logout server actions set/clear the cookie and
+  redirect. `web/proxy.ts` (Next 16 proxy) applies the same check before
+  rendering so protected routes answer with a real HTTP 307 — with a route-level
+  `loading.tsx`, a page `redirect()` streams as 200 + meta refresh — and fails
+  open on API errors so the page renders its own error panel instead of a
+  redirect loop. The proxy never logs the token or Authorization header.
+- **Loading / error / not-found:** `app/loading.tsx` and
+  `app/notebooks/[id]/loading.tsx` render `.loading-panel` (flat sheet,
+  `.loading-bar` with a quiet ink pulse animated on `transform`/`opacity` only,
+  `.loading-note`; disabled under `prefers-reduced-motion`), `role="status"` +
+  `aria-live="polite"`. `app/error.tsx` and `app/notebooks/[id]/error.tsx` are
+  client boundaries rendering the M1 `error-panel` language
+  (`.error-panel-message`, `.error-panel-actions`, Retry / Back to library)
+  using only the safe message/digest; `app/global-error.tsx` is a minimal
+  self-contained fallback. `not-found.tsx` pages are auth-aware and link back
+  to the library.
+- **Security headers** (`next.config.ts` `headers()`, applied to every route):
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`,
+  `Cross-Origin-Opener-Policy: same-origin`, `X-DNS-Prefetch-Control: off`;
+  `poweredByHeader: false`. Dynamic authenticated pages additionally answered
+  with `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`.
+  No CSP and no HSTS yet (see M3 limitations).
+- **Responsive:** login sheet collapses to one column at 640px; observability
+  panels go one column at 900px and limits list stacks at 460px; masthead nav
+  wraps at 600px and session controls stack at 420px; run tags wrap. Verified
+  at 390×844: no horizontal page overflow.
+
 ## Accessibility and states
 
 Measured with a WCAG 2.x relative-luminance script (2026-12-21):
@@ -394,6 +488,53 @@ M1 state coverage (same tokens, no new colors):
   `docs/screenshot-m2-assistant.jpg`, `docs/screenshot-m2-mobile.jpg`,
   `docs/screenshot-m2-mobile-workspace.jpg`; M1 home/workspace refreshed with
   the M2 masthead, tabs, and a clean library.
+- M3 (2026-12-23): `pnpm typecheck` clean and `pnpm build` pass (Next.js
+  16.5.3; `ƒ Proxy (Middleware)` in the route table). Live Compose stack at
+  <http://127.0.0.1:3100>: unauthenticated `GET /` → 307
+  `/login?next=%2F`, `GET /observability` → 307 `/login?next=%2Fobservability`,
+  `GET /notebooks/<id>` → 307 with `?tab=` preserved in `next`, `GET /login` →
+  200, and the literal demo access code does not appear in the login HTML.
+  API auth contract checked directly: login with the demo code returns a
+  session token, `/api/meta` reports `auth.enabled: true`, and
+  `/api/observability/summary` answers 401 without a bearer token. A local
+  Playwright harness (not committed) drove the live stack on a clean seeded
+  notebook and finished **155 passed / 0 failed**: raw 307 guards
+  for `/`, `/observability` (including `?hours=168`) and
+  `/notebooks/<id>?tab=quiz` with `next` preserved; browser sign-in (wrong code
+  then correct code, `next` honoured, three logins over >60 s); `HttpOnly`,
+  `SameSite=Lax`, `Path=/`, non-`Secure` over HTTP cookie; signed-in home,
+  workspace (5 tabs, 3 sources), seeded progress (5 due / 5 cards / 1 quiz /
+  3 attempts / 67%); review Good (5 → 4 due); quiz Q1 correct (`Score 1.00`,
+  feedback contrast checked after transitions settle); grounded Library Ask
+  (2 citations) and assistant run (grounded answer, 4 trace steps, run history
+  1 → 2, run link); observability populated by that traffic (5 provider calls
+  / 2,829 tokens / 1 retrieval / 2 agent runs, 0 errors, honest empty errors
+  slice and `cost unavailable — no price table` wording, 24 hours / 3 days /
+  7 days windows and 24-hour fallback); 390×844 with no horizontal overflow on
+  login, home, observability, workspace library, progress, and assistant;
+  WCAG AA contrast scans on login, home, workspace, progress, graded quiz
+  feedback, assistant, observability, and mobile views; sign-out (cookie
+  cleared), post-logout `next` re-login, stale-cookie redirect to `/login`,
+  signed-out not-found page without session controls, real 404 for `/nope` and
+  the documented soft 404 for an unknown notebook. Console/network audit: no
+  warnings, page errors, or 5xx; the only console message is the expected
+  404-document notice from the intentional `/nope` navigation; the only
+  aborted requests are benign RSC prefetches and the three successful
+  server-action redirect POSTs (`/login`, `/login?next=…`, `/observability`).
+  Harness notes: contrast scans wait for CSS transitions to settle (the quiz
+  "Next question" button is mid-blend at t+0, 15.7:1 once settled); the
+  scripted run pauses 62 s before its post-logout re-login because the general
+  per-IP bucket (`180/min`) is consumed by SSR auth checks from the web
+  container. Screenshots on the clean seed (2026-12-24 00:28–00:29, no codes
+  or tokens): `docs/screenshot-m3-login.jpg`,
+  `docs/screenshot-m3-library.jpg`, `docs/screenshot-m3-workspace.jpg`,
+  `docs/screenshot-m3-progress.jpg`, `docs/screenshot-m3-quiz.jpg`,
+  `docs/screenshot-m3-assistant.jpg`,
+  `docs/screenshot-m3-observability.jpg`, `docs/screenshot-m3-mobile.jpg`,
+  `docs/screenshot-m3-mobile-workspace.jpg`, plus the bonus
+  `docs/screenshot-m3-not-found.jpg`. Web image rebuilds took 32 s and 28 s
+  wall (Next build ~18 s); `pnpm typecheck` and `pnpm build` pass after the
+  final copy fixes.
 - Final Compose check from `/home/sekuyy/project/studyloop`:
   `docker compose up -d --build web` rebuilt the image and recreated
   `studyloop-web-1`; `make smoke` passed (`API live`, `API ready`, `Web page...
@@ -433,3 +574,65 @@ M1 state coverage (same tokens, no new colors):
   Firefox behavior (especially file-input styling) is unverified.
 - The 1933–34 printed swatches were not physically inspected; hex values are
   wscolors.com's digital readings.
+
+### M3 limitations (auth and observability)
+
+- **No Content-Security-Policy or HSTS.** The App Router emits inline
+  bootstrap/hydration scripts, so a strict CSP needs per-request nonces; that
+  was left out of scope for the single-user local stack. HSTS is not sent
+  because the default stack serves plain HTTP on `127.0.0.1`. The other
+  headers listed above are applied to every route.
+- **Cookie is a bearer token in an HttpOnly cookie.** `studyloop_session` is
+  `HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` only when
+  `COOKIE_SECURE=true` (off for the plain-HTTP local stack). The default
+  Compose stack is plain HTTP on `127.0.0.1`; do not expose it publicly without
+  TLS + `COOKIE_SECURE=true`. Logout is a stateless no-op server-side
+  (`POST /api/auth/logout`); the web app clears its cookie and the token stays
+  valid until TTL expiry (rotate `SESSION_SECRET` to invalidate outstanding
+  tokens). Login is rate-limited per IP (`RATE_LIMIT_LOGIN_PER_MINUTE`, default
+  8/min).
+- **Proxy duplicates the session check.** `web/proxy.ts` makes one
+  `/api/auth/session` call per protected navigation before rendering so the
+  HTTP status is a real 307 (route-level `loading.tsx` otherwise streams 200 +
+  meta refresh). It fails open on API/network errors or timeouts (2.5s), and
+  the page-level `requireSession` still redirects when it can; the trade-off is
+  one extra small request per guarded page view.
+  Because each guarded page view also triggers server-side
+  `/api/auth/session` checks from the web container, a scripted browser burst
+  can exhaust the general per-IP bucket (`180/min`) even though a person never
+  comes close: the browser E2E harness sends roughly 195 requests in 17 s and
+  pauses 62 s before its post-logout re-login. Normal navigation is unaffected;
+  the harness pacing is a test-harness accommodation, not an app requirement.
+- **Cost is "unavailable — no price table" by default.** The demo stack ships
+  no `PRICE_*` settings, so `/observability` reports `cost unavailable — no
+  price table` and cannot measure spend against `spend_cap_usd`; when prices
+  are configured the same tiles show estimated USD and a spend meter. No
+  number is invented when the table is absent.
+- **Only 5xx responses are error rows, and retrieval runs come from grounded
+  chat.** `recent_errors` and the `Errors` / `Error rate` counters count
+  `status >= 500` only; client responses (wrong access code 401, unauthenticated
+  calls, 429 rate limits) are handled in the moment and are not error rows, so
+  a clean dashboard shows the honest "No errors recorded in this window" empty
+  state. `retrieval_runs` (and therefore `recent_retrievals`) are recorded by
+  grounded chat — `POST /api/notebooks/{id}/chat`, the Library tab's Ask panel;
+  M2 assistant runs add agent runs and provider usage, not retrieval rows.
+  With `OBSERVABILITY_ENABLED=true` and `RETRIEVAL_LOGGING_ENABLED` off, the
+  dashboard shows honest "no retrieval runs" empty states rather than rows;
+  `recent_runs` and request counters are populated by normal use.
+- **Soft 404 on an unknown notebook id.** `/notebooks/<unknown>` renders the
+  friendly "Notebook not found" panel, but the HTTP status is 200 rather than
+  404: `app/notebooks/[id]/loading.tsx` starts streaming the shell before the
+  page's `notFound()` runs (a Next.js streaming status limitation). An unknown
+  top-level path such as `/nope` does return a real 404. Fixing the notebook
+  soft 404 would mean dropping the route-level loading boundary or adding a
+  proxy check; accepted for M3 and documented in README limitations.
+- **The login page does not echo the demo access code or name the operator
+  variable.** The default code and `DEMO_ACCESS_CODE` are documented in the
+  README demo section (and Compose default); `/login` only tells the learner
+  the code is set by the operator and to ask them for it. Login is rate-limited,
+  so browser E2E reuses one signed-in storage state instead of logging in per
+  test.
+- **Observability is a server-rendered snapshot.** Window switching reloads
+  the page; there is no live polling/auto-refresh and no client chart library
+  (meters and counters only, reusing existing tokens). Recent lists are capped
+  by the API (`recent_errors` / `recent_runs` / `recent_retrievals` limits).

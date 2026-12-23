@@ -23,10 +23,15 @@ from typing import Any
 
 from app.providers.base import Provider
 from app.providers.demo import DemoProvider
-from app.rag.chunking import CHUNKER_VERSION, chunk_document
+from app.rag.chunking import ChunkerConfig, chunk_with_config
 from app.rag.citations import InvalidCitations, InvalidModelOutput, validate_citations
 from app.rag.prompt import PROMPT_VERSION, EvidenceBlock, build_messages
-from app.rag.retrieval import fuse_rankings
+from app.rag.retrieval import (
+    VALID_MODES,
+    RetrievalConfig,
+    fuse_rankings,
+    rerank_by_lexical_overlap,
+)
 from app.rag.text import normalize_text
 from evals.runner import DEFAULT_DATASET, REPO_ROOT, load_dataset, load_manifest
 from evals.scoring import (
@@ -64,8 +69,12 @@ def _cosine(left: Sequence[float], right: Sequence[float]) -> float:
 
 
 async def _build_index(
-    manifest: Mapping[str, Any], provider: Provider, repo_root: Path
+    manifest: Mapping[str, Any],
+    provider: Provider,
+    repo_root: Path,
+    chunker: ChunkerConfig | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, list[float]]]:
+    active_chunker = chunker if chunker is not None else ChunkerConfig()
     chunks: list[dict[str, Any]] = []
     number = 0
     for doc_index, doc in enumerate(manifest["source_documents"]):
@@ -74,7 +83,7 @@ async def _build_index(
         if not path.is_file():
             raise FileNotFoundError(f"Corpus document missing: {rel_path}")
         text = normalize_text(path.read_text(encoding="utf-8"))
-        for draft in chunk_document(text):
+        for draft in chunk_with_config(text, active_chunker):
             number += 1
             chunks.append(
                 {
@@ -107,7 +116,7 @@ def _retrieve_fast(
 ) -> list[tuple[dict[str, Any], float, int | None, int | None]]:
     by_id = {str(chunk["id"]): chunk for chunk in chunks}
     vector_ids: list[str] = []
-    if mode in ("hybrid", "vector"):
+    if mode in ("hybrid", "vector", "hybrid_rerank"):
         ranked = sorted(
             chunks,
             key=lambda chunk: (
@@ -117,7 +126,7 @@ def _retrieve_fast(
         )
         vector_ids = [str(chunk["id"]) for chunk in ranked[:vector_k]]
     lexical_ids: list[str] = []
-    if mode in ("hybrid", "lexical"):
+    if mode in ("hybrid", "lexical", "hybrid_rerank"):
         query_terms = set(tokenize(query))
         scored: list[tuple[int, str]] = []
         for chunk in chunks:
@@ -126,7 +135,15 @@ def _retrieve_fast(
                 scored.append((overlap, str(chunk["id"])))
         scored.sort(key=lambda pair: (-pair[0], pair[1]))
         lexical_ids = [chunk_id for _, chunk_id in scored[:lexical_k]]
-    fused = fuse_rankings(vector_ids, lexical_ids, rrf_k=rrf_k, limit=limit)
+    fuse_limit = limit
+    if mode == "hybrid_rerank":
+        # Same wider fused pool as the DB path: rerank the union of the
+        # requested window and both leg widths, then truncate to ``limit``.
+        fuse_limit = max(limit, vector_k, lexical_k)
+    fused = fuse_rankings(vector_ids, lexical_ids, rrf_k=rrf_k, limit=fuse_limit)
+    if mode == "hybrid_rerank":
+        texts = {str(chunk["id"]): str(chunk["text"]) for chunk in chunks}
+        fused = rerank_by_lexical_overlap(query, fused, texts, limit=limit)
     return [
         (by_id[chunk_id], score, vector_rank, lexical_rank)
         for chunk_id, score, vector_rank, lexical_rank in fused
@@ -313,10 +330,19 @@ async def run_fast_eval(
     dataset_path: Path | str | None = None,
     repo_root: Path = REPO_ROOT,
     mode: str = "hybrid",
+    chunker: ChunkerConfig | None = None,
+    retrieval: RetrievalConfig | None = None,
 ) -> dict[str, Any]:
-    """Run the in-memory structural evaluation and return a report dict."""
-    if mode not in ("hybrid", "vector", "lexical"):
-        raise ValueError("mode must be hybrid, vector, or lexical")
+    """Run the in-memory structural evaluation and return a report dict.
+
+    ``retrieval`` carries the full retrieval configuration (mode and leg
+    widths); ``mode`` is the shorthand used when no full config is supplied.
+    ``chunker`` defaults to the M1 structure chunker (3000/200).
+    """
+    active_retrieval = (
+        retrieval.validate() if retrieval is not None else RetrievalConfig(mode=mode).validate()
+    )
+    active_chunker = (chunker if chunker is not None else ChunkerConfig()).validate()
     dataset = Path(dataset_path) if dataset_path is not None else DEFAULT_DATASET
     manifest = load_manifest(dataset)
     selected = (
@@ -325,7 +351,9 @@ async def run_fast_eval(
     if not selected:
         raise ValueError("No records selected for fast evaluation.")
     active_provider = provider if provider is not None else DemoProvider()
-    chunks, vectors = await _build_index(manifest, active_provider, repo_root)
+    chunks, vectors = await _build_index(
+        manifest, active_provider, repo_root, chunker=active_chunker
+    )
     chunks_by_id = {str(chunk["id"]): chunk for chunk in chunks}
     stored_chunk_ids = set(chunks_by_id)
     gold, unresolved = resolve_gold_chunks(selected, chunks)
@@ -344,12 +372,12 @@ async def run_fast_eval(
                 stored_chunk_ids=stored_chunk_ids,
                 gold=gold,
                 unresolved_by_id=unresolved_by_id,
-                mode=mode,
-                evidence_k=DEFAULT_EVIDENCE_K,
+                mode=active_retrieval.mode,
+                evidence_k=active_retrieval.evidence_k,
                 metric_k=DEFAULT_METRIC_K,
-                vector_k=DEFAULT_VECTOR_K,
-                lexical_k=DEFAULT_LEXICAL_K,
-                rrf_k=DEFAULT_RRF_K,
+                vector_k=active_retrieval.vector_k,
+                lexical_k=active_retrieval.lexical_k,
+                rrf_k=active_retrieval.rrf_k,
             )
         )
     await active_provider.aclose()
@@ -366,7 +394,12 @@ async def run_fast_eval(
             "embedding_model": active_provider.embedding_model,
             "embedding_dimensions": active_provider.embedding_dimensions,
         },
-        "pipeline": {"prompt_version": PROMPT_VERSION, "chunker_version": CHUNKER_VERSION},
+        "pipeline": {
+            "prompt_version": PROMPT_VERSION,
+            "chunker_version": active_chunker.version,
+        },
+        "chunker": active_chunker.as_dict(),
+        "retrieval_config": active_retrieval.as_dict(),
         "records": len(items),
         "hard_gates": gates,
         "retrieval": aggregate_retrieval(answerable_items, K_VALUES),
@@ -387,7 +420,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dataset", default=str(DEFAULT_DATASET), help="Golden dataset JSONL.")
     parser.add_argument("--split", choices=["dev", "test"], default=None)
     parser.add_argument("--limit", type=int, default=None)
-    parser.add_argument("--mode", choices=["hybrid", "vector", "lexical"], default="hybrid")
+    parser.add_argument("--mode", choices=sorted(VALID_MODES), default="hybrid")
     parser.add_argument("--out", default=None, help="Optional path for the JSON report.")
     args = parser.parse_args(argv)
     if args.limit is not None and args.limit < 1:

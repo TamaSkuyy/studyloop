@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+
 import { ApiErrorPanel } from "@/components/api-error-panel";
 import { CreateNotebookForm } from "@/components/create-notebook-form";
 import { Masthead } from "@/components/masthead";
@@ -5,6 +7,7 @@ import { NotebookList } from "@/components/notebook-list";
 import { SiteFooter } from "@/components/site-footer";
 import { Stamp } from "@/components/stamp";
 import { ApiError, getMeta, listNotebooks } from "@/lib/api";
+import { requireSession } from "@/lib/auth";
 import { notebookLabel, providerHeaderNote, providerStampLabel } from "@/lib/format";
 import type { Meta, NotebookSummary } from "@/lib/types";
 
@@ -23,6 +26,8 @@ function asApiError(error: unknown): ApiError {
 }
 
 export default async function HomePage() {
+  // M3: redirect to /login?next=/ only when auth is enabled and signed out.
+  const authState = await requireSession("/");
   const [metaResult, notebooksResult] = await Promise.allSettled([getMeta(), listNotebooks()]);
 
   const meta: Meta | null = metaResult.status === "fulfilled" ? metaResult.value : null;
@@ -31,9 +36,14 @@ export default async function HomePage() {
   const listError =
     notebooksResult.status === "rejected" ? asApiError(notebooksResult.reason) : null;
 
+  // A session that expired between the guard and this read: sign in again.
+  if (listError?.status === 401) {
+    redirect(`/login?next=${encodeURIComponent("/")}`);
+  }
+
   return (
     <div className="page">
-      <Masthead />
+      <Masthead auth={authState} current="library" />
 
       <main id="main">
         <section className="hero hero-compact" aria-labelledby="hero-heading">

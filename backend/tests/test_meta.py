@@ -23,7 +23,7 @@ class _NotFoundDatabase:
 
 
 def _client(settings: Settings | None = None) -> TestClient:
-    config = settings or Settings(database_url=DATABASE_URL)
+    config = settings or Settings(database_url=DATABASE_URL, rate_limit_enabled=False)
     app = create_app(config)
     app.dependency_overrides[get_app_settings] = lambda: config
     app.dependency_overrides[get_provider] = lambda: DemoProvider()
@@ -32,7 +32,13 @@ def _client(settings: Settings | None = None) -> TestClient:
 
 
 def test_meta_reports_demo_provider_and_retrieval_defaults() -> None:
-    settings = Settings(database_url=DATABASE_URL, vector_k=7, lexical_k=8, evidence_k=5)
+    settings = Settings(
+        database_url=DATABASE_URL,
+        vector_k=7,
+        lexical_k=8,
+        evidence_k=5,
+        rate_limit_enabled=False,
+    )
     response = _client(settings).get("/api/meta")
     assert response.status_code == 200
     assert response.json() == {
@@ -51,6 +57,7 @@ def test_meta_reports_demo_provider_and_retrieval_defaults() -> None:
             "evidence_k": 5,
         },
         "prompt_version": "m1-grounded-v1",
+        "auth": {"enabled": False},
     }
 
 

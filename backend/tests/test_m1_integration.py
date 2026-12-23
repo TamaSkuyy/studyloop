@@ -38,7 +38,7 @@ def _migrated() -> None:
 @pytest.fixture(scope="module")
 def client() -> Iterator[TestClient]:
     assert DATABASE_URL
-    settings = Settings(database_url=DATABASE_URL, llm_provider="demo")
+    settings = Settings(database_url=DATABASE_URL, llm_provider="demo", rate_limit_enabled=False)
     app = create_app(settings)
     with TestClient(app) as test_client:
         yield test_client
@@ -62,7 +62,7 @@ def _new_notebook(client: TestClient, title: str) -> str:
 
 def _with_provider(provider: object) -> TestClient:
     assert DATABASE_URL
-    settings = Settings(database_url=DATABASE_URL, llm_provider="demo")
+    settings = Settings(database_url=DATABASE_URL, llm_provider="demo", rate_limit_enabled=False)
     app = create_app(settings)
     app.dependency_overrides[get_provider] = lambda: provider
     return TestClient(app)
@@ -297,7 +297,7 @@ def test_url_source_ingest_uses_fetcher(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(ingest, "validate_public_url", fake_validate)
     monkeypatch.setattr(ingest, "fetch_url", fake_fetch)
     assert DATABASE_URL
-    settings = Settings(database_url=DATABASE_URL, llm_provider="demo")
+    settings = Settings(database_url=DATABASE_URL, llm_provider="demo", rate_limit_enabled=False)
     app = create_app(settings)
     with TestClient(app) as url_client:
         notebook_id = _new_notebook(url_client, "url")

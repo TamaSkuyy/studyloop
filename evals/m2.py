@@ -544,6 +544,47 @@ async def _load_meta(client: httpx.AsyncClient) -> dict[str, Any]:
     return meta
 
 
+def _resolve_access_code(explicit: str | None) -> str | None:
+    """Resolve the API access code from ``--access-code`` or the environment."""
+    raw = explicit if explicit is not None else os.environ.get("STUDYLOOP_ACCESS_CODE")
+    if raw is None:
+        return None
+    value = raw.strip()
+    return value or None
+
+
+async def _authenticate(
+    client: httpx.AsyncClient, meta: Mapping[str, Any], access_code: str | None
+) -> bool:
+    """Log in when the API reports auth enabled; attach the bearer token.
+
+    Returns ``True`` when a token was attached. With auth disabled this is a
+    no-op (even if an access code was supplied), so keyless runs are unchanged.
+    A missing or rejected access code raises :class:`SuiteSetupError` without
+    echoing the code or any token into the error text.
+    """
+    auth = meta.get("auth")
+    enabled = bool(auth.get("enabled")) if isinstance(auth, Mapping) else False
+    if not enabled:
+        return False
+    code = (access_code or "").strip()
+    if not code:
+        raise SuiteSetupError(
+            "API authentication is enabled; pass --access-code or set STUDYLOOP_ACCESS_CODE."
+        )
+    status, payload = await _request(
+        client, "POST", "/api/auth/login", json_body={"access_code": code}
+    )
+    if status != 200 or not isinstance(payload, dict):
+        detail = "invalid access code" if status == 401 else f"status={status}"
+        raise SuiteSetupError(f"API login failed ({detail}).")
+    token = payload.get("token")
+    if not isinstance(token, str) or not token.strip():
+        raise SuiteSetupError("API login returned no token.")
+    client.headers["Authorization"] = f"Bearer {token}"
+    return True
+
+
 async def _seed(client: httpx.AsyncClient, db: Database, run_tag: str) -> SuiteState:
     state = SuiteState(run_tag=run_tag)
     status, main = await _request(
@@ -3276,7 +3317,13 @@ def _final_line(report: Mapping[str, Any], out_path: Path, code: int) -> str:
     )
 
 
-async def _run(args: argparse.Namespace, out_path: Path, api_url: str, db_url: str) -> int:
+async def _run(
+    args: argparse.Namespace,
+    out_path: Path,
+    api_url: str,
+    db_url: str,
+    access_code: str | None = None,
+) -> int:
     quiet = bool(args.quiet)
     in_process = bool(args.in_process)
     target = "in-process" if in_process else api_url
@@ -3292,6 +3339,7 @@ async def _run(args: argparse.Namespace, out_path: Path, api_url: str, db_url: s
     try:
         async with _api_client(api_url, in_process, base_settings) as client:
             meta = await _load_meta(client)
+            await _authenticate(client, meta, access_code)
             await _cleanup_notebooks(db, "eval-m2-")
             state = await _seed(client, db, _new_run_tag())
             ctx = SuiteContext(
@@ -3366,6 +3414,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Postgres URL (default: STUDYLOOP_EVAL_DATABASE_URL / STUDYLOOP_DATABASE_URL / "
         "DATABASE_URL / local Compose).",
     )
+    parser.add_argument(
+        "--access-code",
+        default=None,
+        help="Access code for an auth-enabled API (default: STUDYLOOP_ACCESS_CODE).",
+    )
     args = parser.parse_args(argv)
     out_path = (
         args.out
@@ -3374,8 +3427,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     api_url = (args.api_url or os.environ.get("STUDYLOOP_API_URL") or DEFAULT_API_URL).rstrip("/")
     db_url = args.database_url or _default_database_url()
+    access_code = _resolve_access_code(args.access_code)
     try:
-        return asyncio.run(_run(args, out_path, api_url, db_url))
+        return asyncio.run(_run(args, out_path, api_url, db_url, access_code=access_code))
     except SuiteSetupError as exc:
         print(f"M2 eval setup error: {exc}", file=sys.stderr)
         return 1

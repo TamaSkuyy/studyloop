@@ -5,8 +5,16 @@
  * Never import this module (as a value) from a "use client" module: browser
  * code talks to Next.js server actions, which talk to the API. Provider keys
  * live in the API environment and never reach this tier or the browser.
+ *
+ * M3: attaches `Authorization: Bearer <session token>` from the HttpOnly
+ * cookie and forwards an incoming `X-Forwarded-For` (only when the API trusts
+ * proxy headers, per its `TRUST_PROXY_HEADERS`), and maps 401/429 to friendly,
+ * non-technical messages. Tokens are never logged or echoed.
  */
 
+import { headers } from "next/headers";
+
+import { getSessionToken } from "@/lib/session-cookie";
 import type {
   AddSourceInput,
   ChatResponse,
@@ -28,11 +36,14 @@ const MAX_ERROR_MESSAGE_LENGTH = 600;
 export class ApiError extends Error {
   /** HTTP status from the API, or 0 when no response arrived (network/timeout). */
   readonly status: number;
+  /** Parsed `Retry-After` seconds on a 429, when the API supplied one. */
+  readonly retryAfterSeconds: number | null;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, retryAfterSeconds: number | null = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -40,6 +51,8 @@ type RequestOptions = {
   method?: "GET" | "POST";
   body?: unknown;
   timeoutMs?: number;
+  /** Attach the session bearer token (default true). Login passes false. */
+  auth?: boolean;
 };
 
 function trimMessage(text: string): string {
@@ -54,7 +67,22 @@ function trimMessage(text: string): string {
  * Handles FastAPI's `{detail: "..."}` and validation arrays (`[{msg: "..."}]`)
  * without ever surfacing stack traces, request headers, or credentials.
  */
-function errorMessage(payload: unknown, status: number): string {
+function errorMessage(
+  payload: unknown,
+  status: number,
+  retryAfterSeconds: number | null = null,
+): string {
+  // M3: auth/rate-limit failures get plain-language guidance first. The login
+  // action overrides these with code-specific copy for /api/auth/login.
+  if (status === 401) {
+    return "Your session is missing or has expired. Sign in again to continue.";
+  }
+  if (status === 429) {
+    return retryAfterSeconds !== null && retryAfterSeconds > 0
+      ? `Too many requests right now. Try again in ${retryAfterSeconds} seconds.`
+      : "Too many requests right now. Wait a moment and try again.";
+  }
+
   const detail =
     payload && typeof payload === "object" && !Array.isArray(payload)
       ? (payload as { detail?: unknown }).detail
@@ -101,18 +129,56 @@ function errorMessage(payload: unknown, status: number): string {
   }
 }
 
+function retryAfterFrom(response: Response): number | null {
+  const raw = response.headers.get("retry-after");
+  if (!raw) {
+    return null;
+  }
+  const seconds = Number(raw);
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return null;
+  }
+  return Math.ceil(seconds);
+}
+
+/**
+ * Read the incoming request's `X-Forwarded-For`, if any, so the API's
+ * per-client rate limits see the real client when the web tier is behind a
+ * proxy. The API ignores the header unless `TRUST_PROXY_HEADERS=true`.
+ */
+async function incomingForwardedFor(): Promise<string | null> {
+  try {
+    const store = await headers();
+    const raw = store.get("x-forwarded-for");
+    if (!raw) {
+      return null;
+    }
+    const cleaned = raw.replace(/[\r\n]+/g, " ").trim();
+    return cleaned.length > 0 ? cleaned : null;
+  } catch {
+    // Called outside a request scope: no forwarding header is available.
+    return null;
+  }
+}
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = "GET", body, timeoutMs = READ_TIMEOUT_MS } = options;
+  const { method = "GET", body, timeoutMs = READ_TIMEOUT_MS, auth = true } = options;
+
+  const token = auth ? await getSessionToken() : null;
+  const forwardedFor = await incomingForwardedFor();
+  const requestHeaders: Record<string, string> = {
+    Accept: "application/json",
+    ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(forwardedFor ? { "X-Forwarded-For": forwardedFor } : {}),
+  };
 
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
       cache: "no-store",
-      headers: {
-        Accept: "application/json",
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
+      headers: requestHeaders,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -141,7 +207,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   if (!response.ok) {
-    throw new ApiError(errorMessage(payload, response.status), response.status);
+    const retryAfterSeconds = response.status === 429 ? retryAfterFrom(response) : null;
+    throw new ApiError(
+      errorMessage(payload, response.status, retryAfterSeconds),
+      response.status,
+      retryAfterSeconds,
+    );
   }
   if (payload === undefined || payload === null) {
     throw new ApiError("The API returned an unexpected response.", 502);

@@ -3328,3 +3328,515 @@ footer p {
     border-bottom-color: var(--ink);
   }
 }
+
+/* ==========================================================================
+   M3 · Trust & observability
+   Auth chrome (masthead nav, sign-out, login form), the observability
+   dashboard, and route loading/error states. Uses only the Seal & Paper
+   tokens above — no new palette colors, gradients, shadows, or webfonts.
+   ========================================================================== */
+
+/* Masthead: primary nav + session controls alongside the milestone stamp */
+.topbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.topnav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 2px;
+}
+
+.topnav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  border-bottom: 2px solid transparent;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.topnav-link:visited {
+  color: var(--muted);
+}
+
+.topnav-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.topnav-link:active {
+  color: var(--ink);
+}
+
+.topnav-link[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.session-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.session-note {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.logout-form {
+  display: inline-flex;
+  margin: 0;
+}
+
+.logout-form .button {
+  min-height: 40px;
+}
+
+/* Login page: masked access-code field (M1/M2 .field rules cover text/url
+   inputs, not password), narrow sheet, and the operator hint. */
+.field input[type="password"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.field input[type="password"]:hover {
+  border-color: var(--ink-soft);
+}
+
+.field input[type="password"]:focus-visible {
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.field input[type="password"]:disabled {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.login-panel {
+  max-width: 620px;
+  min-width: 0;
+}
+
+.login-next-note {
+  margin: 8px 0 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.login-notes {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.login-notes .panel-note {
+  margin: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.login-notes strong {
+  color: var(--ink);
+}
+
+/* Observability dashboard */
+.obs-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.obs-stack .workspace-head {
+  margin-bottom: 0;
+}
+
+.window-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2px;
+  margin-top: 16px;
+  border-bottom: 1px solid var(--line-strong);
+  min-width: 0;
+}
+
+.window-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.window-tab:visited {
+  color: var(--muted);
+}
+
+.window-tab:hover {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.window-tab:active {
+  color: var(--ink);
+}
+
+.window-tab[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.obs-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  align-items: start;
+  min-width: 0;
+}
+
+.obs-two-col > * {
+  min-width: 0;
+}
+
+.obs-stack .panel {
+  min-width: 0;
+}
+
+.obs-stack .stat-grid {
+  margin-top: 14px;
+}
+
+/* Daily-limit meters: the text value is the primary signal, the bar a cue.
+   Tones are paired with a numeric "used of limit" note, never color alone. */
+.obs-meter {
+  position: relative;
+  height: 8px;
+  margin-top: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--stamp-radius);
+  background: var(--paper-deep);
+  overflow: hidden;
+}
+
+.obs-meter-fill {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+
+.obs-meter-fill-warn {
+  background: var(--amber);
+}
+
+.obs-meter-fill-error {
+  background: var(--red);
+}
+
+.obs-limit-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 18px;
+  margin: 18px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.obs-limit {
+  min-width: 0;
+}
+
+.obs-limit dt {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.obs-limit dd {
+  margin: 2px 0 0;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Recent errors / runs / retrievals lists */
+.obs-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.obs-item {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  min-width: 0;
+}
+
+.obs-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.obs-item-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.obs-item-time {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.obs-item code {
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.obs-message {
+  margin: 6px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.obs-item-meta {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.obs-item-head .obs-item-meta {
+  margin: 0;
+}
+
+.obs-link {
+  font-size: 0.8rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.obs-boundaries {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.obs-boundaries li {
+  overflow-wrap: anywhere;
+}
+
+.obs-boundaries li::marker {
+  color: var(--accent);
+}
+
+/* Loading states: solid Ivory Buff bar with an opacity pulse only */
+.loading-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.loading-bar {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--stamp-radius);
+  background: var(--paper-deep);
+  animation: loading-pulse 1.4s ease-in-out infinite;
+}
+
+.loading-note {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+@keyframes loading-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Last-resort shell for root-layout failures (global-error.tsx) */
+.global-error-shell {
+  display: flex;
+  align-items: center;
+  min-height: 100vh;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 18px;
+}
+
+.global-error-shell .error-panel {
+  width: 100%;
+}
+
+.global-error-shell h1 {
+  margin: 4px 0 0;
+  font-family: var(--serif);
+  font-size: clamp(1.9rem, 4vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* M3 responsive: dashboard single column, masthead wraps below ~900px */
+@media (max-width: 900px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+
+  .topbar-right {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    gap: 6px 14px;
+  }
+
+  .obs-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 460px) {
+  .topbar-right {
+    gap: 4px 10px;
+  }
+
+  .topnav {
+    gap: 0;
+  }
+
+  .topnav-link {
+    padding: 0 6px;
+    font-size: 0.66rem;
+    letter-spacing: 0.08em;
+  }
+
+  /* "Signed in · demo" is helpful chrome on desktop; on a phone the Sign out
+     button already signals the session, so drop the note to keep the bar compact. */
+  .session-note {
+    display: none;
+  }
+
+  .window-tab {
+    padding: 0 9px;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+  }
+
+  .obs-boundaries {
+    padding-left: 16px;
+  }
+
+  .error-panel-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .error-panel-actions .button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-bar {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .obs-item,
+  .obs-meter {
+    border-color: var(--ink);
+  }
+
+  .topnav-link[aria-current="page"],
+  .window-tab[aria-current="page"] {
+    border-bottom-color: var(--ink);
+  }
+}

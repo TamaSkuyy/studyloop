@@ -70,6 +70,35 @@ class Settings(BaseSettings):
     # (terms shorter than 4 characters are ignored).
     secret_redaction_terms: str = ""
 
+    # --- M3: single-user demo auth (stateless HMAC bearer token). Disabled by
+    # default for direct local development/tests; Compose turns it on with a
+    # documented demo access code. ---
+    auth_enabled: bool = False
+    demo_access_code: SecretStr | None = None
+    session_secret: SecretStr | None = None
+    session_ttl_seconds: int = Field(default=86400, ge=300, le=2_592_000)
+    cookie_secure: bool = False
+    trust_proxy_headers: bool = False
+
+    # --- M3: rate limits and spend caps for the demo stack. ---
+    rate_limit_enabled: bool = True
+    rate_limit_requests_per_minute: int = Field(default=180, ge=1, le=100_000)
+    rate_limit_heavy_per_minute: int = Field(default=30, ge=1, le=100_000)
+    rate_limit_login_per_minute: int = Field(default=8, ge=1, le=1_000)
+    daily_request_limit: int = Field(default=300, ge=1, le=1_000_000)
+    daily_token_limit: int = Field(default=250_000, ge=1_000, le=1_000_000_000)
+    spend_cap_usd: float = Field(default=1.0, ge=0, le=10_000)
+
+    # --- M3: observability and structured logging. ---
+    log_json: bool = True
+    log_level: str = "INFO"
+    observability_enabled: bool = True
+
+    @property
+    def prices_configured(self) -> bool:
+        """True when at least one token price is configured (USD cap computable)."""
+        return self.price_input_usd_per_1m > 0 or self.price_output_usd_per_1m > 0
+
 
 def secret_value(value: SecretStr | None) -> str | None:
     """Return a stripped secret string, or None when unset/empty."""

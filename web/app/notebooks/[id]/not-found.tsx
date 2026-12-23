@@ -4,12 +4,14 @@ import { ArrowLeftIcon } from "@/components/icons";
 import { Masthead } from "@/components/masthead";
 import { NotFoundPanel } from "@/components/not-found-panel";
 import { SiteFooter } from "@/components/site-footer";
+import { getAuthState } from "@/lib/auth";
 
 /** Friendly 404 for `/notebooks/<id>` when the notebook does not exist. */
-export default function NotebookNotFound() {
+export default async function NotebookNotFound() {
+  const authState = await getAuthState();
   return (
     <div className="page">
-      <Masthead />
+      <Masthead auth={authState} current="library" />
       <main id="main">
         <header className="workspace-head">
           <Link className="back-link" href="/">

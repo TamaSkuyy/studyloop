@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, typecheck, offline tests, eval gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: make setup
+
+      - name: Run offline checks (lint, typecheck, tests, eval-fast gate)
+        run: make check
+
+  integration:
+    name: DB-backed integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: studyloop
+          POSTGRES_PASSWORD: studyloop-dev
+          POSTGRES_DB: studyloop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U studyloop -d studyloop"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      STUDYLOOP_TEST_DATABASE_URL: postgresql://studyloop:studyloop-dev@127.0.0.1:5432/studyloop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install backend dependencies
+        run: cd backend && uv sync --frozen
+
+      - name: Apply migrations
+        run: cd backend && DATABASE_URL="$STUDYLOOP_TEST_DATABASE_URL" uv run python -m app.migrate
+
+      - name: Run integration tests
+        run: cd backend && uv run pytest -m integration -q
+
+  web-build:
+    name: Web production build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: cd web && pnpm install --frozen-lockfile
+
+      - name: Build web
+        run: make web-build
+        env:
+          API_URL: http://127.0.0.1:8100

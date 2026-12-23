@@ -35,8 +35,28 @@ services:
       EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
       EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-}
+      # M3 demo hardening: single-user access-code auth, limits, observability.
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      DEMO_ACCESS_CODE: ${DEMO_ACCESS_CODE:-studyloop-demo}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:-86400}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-true}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_REQUESTS_PER_MINUTE: ${RATE_LIMIT_REQUESTS_PER_MINUTE:-180}
+      RATE_LIMIT_HEAVY_PER_MINUTE: ${RATE_LIMIT_HEAVY_PER_MINUTE:-30}
+      RATE_LIMIT_LOGIN_PER_MINUTE: ${RATE_LIMIT_LOGIN_PER_MINUTE:-8}
+      DAILY_REQUEST_LIMIT: ${DAILY_REQUEST_LIMIT:-300}
+      DAILY_TOKEN_LIMIT: ${DAILY_TOKEN_LIMIT:-250000}
+      SPEND_CAP_USD: ${SPEND_CAP_USD:-1.0}
+      PRICE_INPUT_USD_PER_1M: ${PRICE_INPUT_USD_PER_1M:-0}
+      PRICE_OUTPUT_USD_PER_1M: ${PRICE_OUTPUT_USD_PER_1M:-0}
+      SECRET_REDACTION_TERMS: ${SECRET_REDACTION_TERMS:-}
+      LOG_JSON: ${LOG_JSON:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      OBSERVABILITY_ENABLED: ${OBSERVABILITY_ENABLED:-true}
     ports:
-      - "127.0.0.1:${API_PORT:-8100}:8000"
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8100}:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -59,8 +79,9 @@ services:
       context: ./web
     environment:
       API_URL: http://api:8000
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:
-      - "127.0.0.1:${WEB_PORT:-3100}:3000"
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3100}:3000"
     depends_on:
       api:
         condition: service_healthy

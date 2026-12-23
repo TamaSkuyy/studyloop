@@ -30,6 +30,18 @@ import type {
   Note,
   NoteCitation,
   NotesResponse,
+  ObservabilityAgent,
+  ObservabilityCost,
+  ObservabilityErrorItem,
+  ObservabilityLimits,
+  ObservabilityProvider,
+  ObservabilityProviderUsage,
+  ObservabilityRequests,
+  ObservabilityRetrieval,
+  ObservabilityRetrievalItem,
+  ObservabilityRunItem,
+  ObservabilitySummary,
+  ObservabilityToday,
   ProgressResponse,
   QuizDetail,
   QuizOption,
@@ -641,5 +653,181 @@ export async function agentChat(
     user_message: normalizeMessage(payload.user_message, what),
     assistant_message: normalizeMessage(payload.assistant_message, what),
     run: normalizeRunSummary(payload.run, what),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* M3: observability summary (GET /api/observability/summary)                 */
+/* -------------------------------------------------------------------------- */
+
+function costFields(rec: Record<string, unknown>): ObservabilityCost {
+  return {
+    estimated_cost_usd: nullableCount(rec, "estimated_cost_usd"),
+    cost_available: flag(rec, "cost_available"),
+  };
+}
+
+function normalizeObservabilityRequests(raw: unknown, what: string): ObservabilityRequests {
+  const rec = recordOf(raw, what);
+  return {
+    total: count(rec, "total"),
+    errors: count(rec, "errors"),
+    error_rate: count(rec, "error_rate"),
+    avg_latency_ms: nullableCount(rec, "avg_latency_ms"),
+  };
+}
+
+function normalizeObservabilityProvider(raw: unknown, what: string): ObservabilityProvider {
+  const rec = recordOf(raw, what);
+  return {
+    name: text(rec, "name", "unknown"),
+    chat_model: text(rec, "chat_model", "unknown"),
+    embedding_model: text(rec, "embedding_model", "unknown"),
+  };
+}
+
+function normalizeObservabilityProviderUsage(
+  raw: unknown,
+  what: string,
+): ObservabilityProviderUsage {
+  const rec = recordOf(raw, what);
+  return {
+    calls: count(rec, "calls"),
+    input_tokens: count(rec, "input_tokens"),
+    output_tokens: count(rec, "output_tokens"),
+    total_tokens: count(rec, "total_tokens"),
+    ...costFields(rec),
+  };
+}
+
+function normalizeObservabilityAgent(raw: unknown, what: string): ObservabilityAgent {
+  const rec = recordOf(raw, what);
+  return {
+    runs: count(rec, "runs"),
+    completed: count(rec, "completed"),
+    refused: count(rec, "refused"),
+    budget_exceeded: count(rec, "budget_exceeded"),
+    invalid_output: count(rec, "invalid_output"),
+    error: count(rec, "error"),
+    input_tokens: count(rec, "input_tokens"),
+    output_tokens: count(rec, "output_tokens"),
+    avg_latency_ms: nullableCount(rec, "avg_latency_ms"),
+    ...costFields(rec),
+  };
+}
+
+function normalizeObservabilityRetrieval(raw: unknown, what: string): ObservabilityRetrieval {
+  const rec = recordOf(raw, what);
+  return {
+    runs: count(rec, "runs"),
+    avg_latency_ms: nullableCount(rec, "avg_latency_ms"),
+  };
+}
+
+function normalizeObservabilityLimits(raw: unknown, what: string): ObservabilityLimits {
+  const rec = recordOf(raw, what);
+  return {
+    daily_request_limit: count(rec, "daily_request_limit"),
+    daily_token_limit: count(rec, "daily_token_limit"),
+    spend_cap_usd: count(rec, "spend_cap_usd"),
+    rate_limit_requests_per_minute: count(rec, "rate_limit_requests_per_minute"),
+    rate_limit_heavy_per_minute: count(rec, "rate_limit_heavy_per_minute"),
+  };
+}
+
+function normalizeObservabilityToday(raw: unknown, what: string): ObservabilityToday {
+  const rec = recordOf(raw, what);
+  return {
+    provider_calls: count(rec, "provider_calls"),
+    total_tokens: count(rec, "total_tokens"),
+    limits: normalizeObservabilityLimits(rec.limits, what),
+    ...costFields(rec),
+  };
+}
+
+function normalizeObservabilityErrorItem(raw: unknown, what: string): ObservabilityErrorItem {
+  const rec = recordOf(raw, what);
+  return {
+    created_at: text(rec, "created_at"),
+    route: text(rec, "route", "unknown route"),
+    status: count(rec, "status"),
+    error_code: nullableText(rec, "error_code"),
+    message: nullableText(rec, "message"),
+  };
+}
+
+function normalizeObservabilityRunItem(raw: unknown, what: string): ObservabilityRunItem {
+  const rec = recordOf(raw, what);
+  return {
+    id: requireString(rec, "id", what),
+    status: text(rec, "status", "unknown"),
+    result_kind: nullableText(rec, "result_kind"),
+    model: text(rec, "model", "unknown"),
+    latency_ms: count(rec, "latency_ms"),
+    input_tokens: count(rec, "input_tokens"),
+    output_tokens: count(rec, "output_tokens"),
+    cost_usd: nullableCount(rec, "cost_usd"),
+    created_at: text(rec, "created_at"),
+    // Additive M3 fields: present when the run belongs to a notebook.
+    notebook_id: nullableText(rec, "notebook_id"),
+    notebook_title: nullableText(rec, "notebook_title"),
+  };
+}
+
+function normalizeObservabilityRetrievalItem(
+  raw: unknown,
+  what: string,
+): ObservabilityRetrievalItem {
+  const rec = recordOf(raw, what);
+  return {
+    id: requireString(rec, "id", what),
+    conversation_id: text(rec, "conversation_id"),
+    query_preview: text(rec, "query_preview"),
+    latency_ms: count(rec, "latency_ms"),
+    created_at: text(rec, "created_at"),
+    notebook_id: nullableText(rec, "notebook_id"),
+    notebook_title: nullableText(rec, "notebook_title"),
+  };
+}
+
+/**
+ * Fetch the M3 observability summary. `hours` is clamped to the API's accepted
+ * 1..168 range so a hand-edited URL cannot produce a 422 page error.
+ * Throws ApiError(404) when observability is disabled on the API.
+ */
+export async function getObservabilitySummary(hours = 24): Promise<ObservabilitySummary> {
+  const what = "observability summary";
+  const windowHours = Number.isFinite(hours)
+    ? Math.min(168, Math.max(1, Math.round(hours)))
+    : 24;
+  const payload = recordOf(
+    await request<unknown>(
+      `/api/observability/summary?hours=${encodeURIComponent(String(windowHours))}`,
+    ),
+    what,
+  );
+  const authRec =
+    payload.auth && typeof payload.auth === "object" && !Array.isArray(payload.auth)
+      ? (payload.auth as Record<string, unknown>)
+      : {};
+  return {
+    window_hours: count(payload, "window_hours", windowHours),
+    generated_at: text(payload, "generated_at"),
+    auth: { enabled: flag(authRec, "enabled") },
+    provider: normalizeObservabilityProvider(payload.provider, what),
+    requests: normalizeObservabilityRequests(payload.requests, what),
+    provider_usage: normalizeObservabilityProviderUsage(payload.provider_usage, what),
+    agent: normalizeObservabilityAgent(payload.agent, what),
+    retrieval: normalizeObservabilityRetrieval(payload.retrieval, what),
+    today: normalizeObservabilityToday(payload.today, what),
+    recent_errors: requiredList(payload, "recent_errors", what).map((item) =>
+      normalizeObservabilityErrorItem(item, what),
+    ),
+    recent_runs: requiredList(payload, "recent_runs", what).map((item) =>
+      normalizeObservabilityRunItem(item, what),
+    ),
+    recent_retrievals: requiredList(payload, "recent_retrievals", what).map((item) =>
+      normalizeObservabilityRetrievalItem(item, what),
+    ),
   };
 }

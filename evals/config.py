@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from app.rag.chunking import ChunkerConfig
 from app.rag.retrieval import RetrievalConfig
 
 SPLITS = ("dev", "test")
-MODES = ("hybrid", "vector", "lexical")
+MODES = ("hybrid", "vector", "lexical", "hybrid_rerank")
 
 
 class EvalConfigError(ValueError):
@@ -27,6 +28,7 @@ class EvalConfig:
     split: str | None = None
     limit: int | None = None
     metric_k: int = 10
+    chunker: ChunkerConfig = field(default_factory=ChunkerConfig)
 
 
 def load_config(path: Path) -> EvalConfig:
@@ -50,6 +52,16 @@ def load_config(path: Path) -> EvalConfig:
         retrieval = RetrievalConfig(**retrieval_raw).validate()
     except (TypeError, ValueError) as exc:
         raise EvalConfigError(f"Invalid retrieval config: {exc}") from exc
+    chunker_raw = raw.get("chunker")
+    if chunker_raw is None:
+        chunker = ChunkerConfig()
+    elif not isinstance(chunker_raw, dict):
+        raise EvalConfigError("Config 'chunker' must be an object.")
+    else:
+        try:
+            chunker = ChunkerConfig(**chunker_raw).validate()
+        except (TypeError, ValueError) as exc:
+            raise EvalConfigError(f"Invalid chunker config: {exc}") from exc
     provider = raw.get("provider")
     if provider is not None and provider not in ("demo", "openai", "auto"):
         raise EvalConfigError("Config 'provider' must be demo, openai, auto, or omitted.")
@@ -70,6 +82,7 @@ def load_config(path: Path) -> EvalConfig:
         split=split,
         limit=limit,
         metric_k=metric_k,
+        chunker=chunker,
     )
 
 

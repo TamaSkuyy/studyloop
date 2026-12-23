@@ -35,4 +35,5 @@ async def meta(settings: SettingsDep, provider: ProviderDep) -> dict[str, object
             "evidence_k": settings.evidence_k,
         },
         "prompt_version": PROMPT_VERSION,
+        "auth": {"enabled": settings.auth_enabled},
     }

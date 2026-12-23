@@ -40,7 +40,12 @@ class _FailingDatabase:
 
 
 def _client(**overrides: object) -> TestClient:
-    config = Settings(database_url=DATABASE_URL, llm_provider="demo", **overrides)
+    config = Settings(
+        database_url=DATABASE_URL,
+        llm_provider="demo",
+        rate_limit_enabled=False,
+        **overrides,
+    )
     app = create_app(config)
     app.dependency_overrides[get_app_settings] = lambda: config
     app.dependency_overrides[get_provider] = lambda: DemoProvider()

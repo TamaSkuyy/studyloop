@@ -229,7 +229,7 @@ def _migrated() -> None:
 @pytest.fixture(scope="module")
 def client() -> Iterator[TestClient]:
     assert DATABASE_URL
-    settings = Settings(database_url=DATABASE_URL, llm_provider="demo")
+    settings = Settings(database_url=DATABASE_URL, llm_provider="demo", rate_limit_enabled=False)
     app = create_app(settings)
     with TestClient(app) as test_client:
         yield test_client
@@ -281,7 +281,7 @@ class _ScriptedProvider(DemoProvider):
 
 def _with_provider(provider: object) -> TestClient:
     assert DATABASE_URL
-    settings = Settings(database_url=DATABASE_URL, llm_provider="demo")
+    settings = Settings(database_url=DATABASE_URL, llm_provider="demo", rate_limit_enabled=False)
     app = create_app(settings)
     app.dependency_overrides[get_provider] = lambda: provider
     return TestClient(app)
@@ -289,6 +289,7 @@ def _with_provider(provider: object) -> TestClient:
 
 def _with_settings(**overrides: object) -> TestClient:
     assert DATABASE_URL
+    overrides.setdefault("rate_limit_enabled", False)
     settings = Settings(database_url=DATABASE_URL, llm_provider="demo", **overrides)
     return TestClient(create_app(settings))
 

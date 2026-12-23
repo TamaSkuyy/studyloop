@@ -1,9 +1,10 @@
 # Architecture
 
-Status: **M0, M1, and M2 are implemented** (M2 study loop and study agent
-implemented 2026-12-22). The default stack runs the keyless deterministic demo
-provider; live BYOK baselines for M1 and M2 remain open until a provider
-key/model is available. M3 is planned and not built.
+Status: **M0, M1, M2, and M3 are implemented** (M2 study loop and study agent
+implemented 2026-12-22; M3 access-code demo hardening, limits, observability,
+seeded demo, and ablations implemented 2026-12-23). The default stack runs the
+keyless deterministic demo provider; live BYOK baselines for M1–M3 and a hosted
+public URL remain open as recorded in `ROADMAP.md` and `README.md`.
 
 ## 1. Context and constraints
 
@@ -25,8 +26,10 @@ Hard constraints that shape the design:
 - **Trust.** Uploaded documents and fetched pages are untrusted data. The
   browser is untrusted input. Citations are validated on the server, not
   trusted from the model.
-- **Local-first single-user.** No auth, accounts, or public binding until the
-  M3 demo hardening. Host ports bind `127.0.0.1`.
+- **Local-first single-user.** Host ports bind `127.0.0.1` by default. M3 adds
+  one shared access code for the local/shareable demo, not accounts, roles, or
+  multi-tenancy; see `docs/DEMO.md` for the operator recipe before exposing a
+  public URL.
 
 ## 2. System overview
 
@@ -84,6 +87,17 @@ Request paths:
    state, generation, grading, and notes → server validates citations and tool
    invariants → persist run, steps, tool calls, messages → response + trace
    endpoints.
+5. **M3 demo surface (implemented).** Every `/api/*` request passes one outer
+   middleware: request id + structured `http_request` log, per-IP sliding
+   windows (general/heavy/login), bearer auth when `AUTH_ENABLED=true` (public:
+   health, meta, auth endpoints), daily UTC caps checked against the
+   `provider_calls` ledger (fail-closed `503`), error rendering as JSON, and
+   one best-effort `request_events` row. Provider calls run through a metering
+   wrapper that records `provider_calls`; `GET /api/observability/summary`
+   aggregates both tables for the `/observability` page. The web app keeps the
+   signed session token in an HttpOnly `SameSite=Lax` cookie and sends it to
+   the API as an `Authorization: Bearer` header from server code; `web/proxy.ts`
+   redirects signed-out page requests to `/login`.
 
 ## 3. Data model
 
@@ -158,7 +172,26 @@ schema to one provider's dimension.
 so agent turns are distinguishable from M1 chat turns in the same conversation.
 `0005` also adds `attempts`, `reviews`, notes, and trace indexes.
 
-### 3.4 Migration policy
+### 3.4 M3 tables (implemented in `0006_m3_observability.sql`)
+
+- `request_events` — one row per non-health `/api/*` request: `request_id`,
+  `method`, `path`, `route` (matched route template or normalized path),
+  `status`, `latency_ms`, `error_code` / `error_message` (sanitized, 5xx only
+  in summaries), `client_ip` (first trusted `X-Forwarded-For` hop or socket
+  peer, clipped), `created_at`. No request bodies, query values, tokens, or
+  access codes are stored.
+- `provider_calls` — the provider-call ledger and daily cap source: `request_id`,
+  `endpoint`, optional `notebook_id` (`SET NULL` on notebook delete), `provider`,
+  `method` (`chat|embed|complete`), `model`, token counts (`input_tokens`,
+  `output_tokens`, `total_tokens`), `cost_usd` (nullable unless prices are
+  configured), `latency_ms`, `status` (`ok|error`), `error_code`, `created_at`.
+  Rows are indexed by `created_at` and `notebook_id`.
+- No automatic retention job is added; rows accumulate in Postgres and can be
+  truncated by the operator (see `docs/DEMO.md` §3). Daily request/token/USD
+  caps are computed from `provider_calls` for the current UTC day; there is no
+  separate ledger table.
+
+### 3.5 Migration policy
 
 - SQL files in `backend/migrations/` are append-only, named
   `000N_description.sql`, applied in filename order.
@@ -177,16 +210,35 @@ backend/
     config.py       pydantic-settings; .env in repo root when present, env wins;
                     database_url, provider settings (SecretStr keys), retrieval
                     defaults, provider_mode, request_limits, M2 agent budgets,
-                    study limits, optional price-per-1M-tokens, redaction terms
+                    study limits, optional price-per-1M-tokens, redaction terms,
+                    M3 auth/session/cookie/proxy, rate limits, daily caps, spend
+                    cap, observability/log settings
     constants.py    REFUSAL_MESSAGE, M2 limits, prompt versions, agent budgets
     errors.py       ServiceError + NotFound/Input/PayloadTooLarge/NoSources/
-                    Conflict/NotReady/ProviderFailure/GroundedAnswerError →
-                    status mapping
+                    Conflict/NotReady/ProviderFailure/GroundedAnswerError/
+                    AuthenticationError/RateLimitError/BadRequestError/
+                    UsageLedgerError → status mapping (optional headers, e.g.
+                    Retry-After)
     db.py           Database(psycopg AsyncConnectionPool); open/close/ping,
                     row-dict connections, transaction helper
-    main.py         create_app(settings=None); lifespan builds provider + db;
-                    routers; ServiceError → {"detail": ...}
+    main.py         create_app(settings=None); lifespan builds metered provider
+                    + db; routers; M3 middleware; ServiceError → {"detail": ...}
     migrate.py      migration runner (python -m app.migrate)
+    security/       tokens.py (access-code verification, HMAC bearer issue/verify,
+                    subject + TTL), rate_limit.py (in-process sliding window
+                    limiter), middleware.py (outer ASGI middleware: context,
+                    limits, auth, daily caps, JSON errors, request logging +
+                    request_events)
+    observability/  context.py (request/provider request-scoped context),
+                    redaction.py (secret/pattern sanitization),
+                    logging.py (JSON http_request/app_error lines),
+                    events.py (best-effort request_events/provider_calls writes),
+                    metering.py (metered Provider wrapper),
+                    limits.py (daily request/token/USD checks against the ledger,
+                    fail-closed), summary.py (windowed dashboard payload)
+    seed.py         deterministic demo seed (python -m app.seed [--reset]);
+                    idempotent, never invents learner ratings
+    demo_corpus/    original Markdown notes seeded into the demo notebook
     providers/      base.py (ChatMessage/ChatResult/EmbeddingResult,
                     AgentTool/AgentToolCall/ModelTurn, ProviderError, Provider
                     protocol incl. complete()), demo.py (keyless deterministic
@@ -200,7 +252,8 @@ backend/
                     retrieval.py (vector + lexical SQL, RRF), study_prompts.py
                     (m2-quiz-v1, m2-flashcards-v1, m2-grade-v1)
     api/            health.py, meta.py, notebooks.py, sources.py, chat.py,
-                    conversations.py, study.py, agent.py, deps.py, schemas.py
+                    conversations.py, study.py, agent.py, auth.py,
+                    observability.py, deps.py, schemas.py
     services/       notebooks.py, ingest.py, chat.py, conversations.py,
                     study.py (quiz/card/note/progress/source queries),
                     generation.py (grounded quiz + card JSON generation),
@@ -211,8 +264,9 @@ backend/
                     prompts, citations, trace, registry, runner, tools/
                     {sources,study,generate,grade,notes}.py
   migrations/       0001 init, 0002 retrieval/chat, 0003 origin nullable,
-                    0004 message_sequence, 0005 study_loop
-  tests/            offline unit tests; integration tests gated by env var
+                    0004 message_sequence, 0005 study_loop, 0006 m3_observability
+  tests/            offline unit tests + M3 auth/limits/observability tests;
+                    integration tests gated by STUDYLOOP_TEST_DATABASE_URL
 ```
 
 The dependency direction is one-way: routes → services → `rag/` + `providers/`
@@ -228,11 +282,15 @@ Health contract (implemented):
   when it does not. The readiness endpoint never leaks the database URL or
   credentials.
 
-Error handling: status codes are meaningful (404 missing resource, 413 payload
-too large, 422 validation/no evidence, 502 provider or grounded-answer failure,
-503 dependency unavailable). Provider failures fail closed; no answer is
-returned as grounded if validation did not complete. Details stay in server
-logs and traces; responses carry a short `detail` message and never keys.
+Error handling: status codes are meaningful (400 bad request, 401 missing or
+invalid session + `WWW-Authenticate: Bearer`, 404 missing resource, 409 state
+conflict, 413 payload too large, 422 validation/no evidence, 429 rate limit or
+daily cap with `Retry-After`, 502 provider or grounded-answer failure, 503
+dependency unavailable or unreadable usage ledger). Provider failures fail
+closed; no answer is returned as grounded if validation did not complete.
+Details stay in server logs and traces; responses carry a short `detail`
+message and never keys, tokens, or access codes; unhandled 500s return
+`{"detail": "Internal server error."}` and emit an `app_error` log line.
 
 ## 5. Frontend structure
 
@@ -242,24 +300,36 @@ web/
                               skip link, shell
   app/page.tsx                notebook library + create form (server)
   app/actions.ts              server actions (create notebook, add source, ask)
+  app/auth-actions.ts         M3 server actions (sign in / sign out); set and
+                              clear the HttpOnly session cookie
   app/study-actions.ts        M2 server actions (quiz, grade, cards, review,
                               note, agent chat)
+  app/login/page.tsx          M3 access-code sign-in page
+  app/observability/page.tsx  M3 observability dashboard (SSR summary; 24h /
+                              3d / 7d window links)
   app/notebooks/[id]/page.tsx workspace shell + tab navigation (SSR initial
                               data; Library / Quizzes / Review / Progress /
                               Assistant tabs)
   app/notebooks/[id]/not-found.tsx
-  app/globals.css             Seal & Paper tokens + layout
-  components/                 masthead, notebook-list, create-notebook-form,
-                              source-form, source-list, chat-panel,
-                              answer-content, api-error-panel, stamps, icons,
-                              study-tabs, quiz-generate-form, quizzes-view,
-                              quiz-runner, flashcard-generate-form,
-                              review-view, review-session, progress-view,
-                              notes-list, assistant-view, agent-chat,
-                              run-trace
-  lib/                        api client + study-api client (server-only),
-                              types, formatting
-  next.config.ts              output: "standalone"
+  app/error.tsx, global-error.tsx, loading.tsx, not-found.tsx
+  app/globals.css             Seal & Paper tokens + layout (+ M3 login and
+                              observability section)
+  components/                 masthead, site-footer, stamp, notebook-list,
+                              create-notebook-form, login-form, source-form,
+                              source-list, chat-panel, answer-content,
+                              api-error-panel, form-message, not-found-panel,
+                              icons, study-tabs, quiz-generate-form,
+                              quizzes-view, quiz-runner,
+                              flashcard-generate-form, review-view,
+                              review-session, progress-view, notes-list,
+                              assistant-view, agent-chat, run-trace,
+                              observability-view
+  lib/                        api + study-api clients (server-only, attach the
+                              bearer token from the cookie), auth.ts,
+                              auth-shared.ts, session-cookie.ts, types,
+                              formatting
+  proxy.ts                    M3 pre-render route guard (Next.js 16 proxy)
+  next.config.ts              output: "standalone", security headers
 ```
 
 - Server components fetch the API; `API_URL` is a runtime env var in Compose
@@ -273,6 +343,29 @@ web/
   conversations/messages/retrieval traces and serves
   `GET /api/conversations/{id}`, but reloading the workspace starts a fresh
   visible thread.
+- M3 access gate (implemented): `web/proxy.ts` performs a pre-render session
+  check for `/`, `/notebooks/*`, and `/observability`: signed out with auth
+  enabled → HTTP 307 `/login?next=<path>`; `/login` while signed in → safe
+  `next`; auth disabled → `/login` redirects to `/`. The guard fails open on
+  API/network errors so pages can render their own error panel instead of a
+  redirect loop, and never logs the token. `requireSession` in pages remains
+  the source of truth and still redirects whenever the guard lets a request
+  through. The sign-in server action (`auth-actions.ts`) posts the access code
+  to `POST /api/auth/login` and stores the returned token in an HttpOnly
+  `studyloop_session` cookie (`Secure` when `COOKIE_SECURE=true`, `SameSite=Lax`);
+  `lib/api.ts` attaches it as `Authorization: Bearer` on server-side fetches.
+  The access code itself is never persisted client-side or logged. Sign-out
+  calls `POST /api/auth/logout` and clears the cookie.
+- M3 screens (implemented): **Sign in** (`/login`: access code form, safe error
+  panel, rate-limit copy, no code echo) and **Observability**
+  (`/observability`: today-against-limits, request/retrieval/provider/agent
+  stats, recent errors/runs/retrievals, reporting boundaries; links switch the
+  24h/3d/7d window). Observability is visible to every signed-in session.
+- Security headers in `next.config.ts`: `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`,
+  `Cross-Origin-Opener-Policy`, `X-DNS-Prefetch-Control`, `poweredByHeader:
+  false`. Deliberately no CSP/HSTS (inline App Router bootstrap needs nonces;
+  local stack is plain HTTP) — see `docs/DESIGN.md` M3 limitations.
 - M2 screens (implemented): **Quizzes** (generate form, quiz list, quiz runner
   with per-question submit → score/feedback/explanation/mastery delta/evidence
   refs, summary), **Review** (flashcard generation, due queue, front → reveal →
@@ -471,14 +564,44 @@ survives a run.
   size, and content type.
 - **Uploads (M1).** Size cap, type allowlist, no execution of document
   content; extracted text stored as data.
-- **Spending.** Provider usage is recorded per call (M1 chat/messages,
-  generation/grade `usage`, agent run totals, and agent `tool_calls`
-  summaries). Agent runs are bounded by step, tool-call, token, and timeout
-  budgets. `cost_usd` is shown only when token prices are configured. M3 public
-  demo adds rate limits and a hard spend cap; locally the key owner controls
-  spend.
-- **Auth.** None in M0–M2; service binds localhost. If port-forwarded or
-  deployed, add auth before exposing content or keys.
+- **Spending (M3).** A `provider_calls` ledger records every provider call
+  (chat/embed/complete) with request id, notebook, provider, model,
+  input/output/total tokens, cost, latency, and status. Before a heavy route
+  reaches the provider, the middleware checks daily caps against the ledger for
+  the current UTC day (`DAILY_REQUEST_LIMIT` provider calls,
+  `DAILY_TOKEN_LIMIT` tokens, `SPEND_CAP_USD` USD) and fails **closed** (503)
+  if the ledger cannot be read. The USD cap is enforced only when both price
+  settings are configured and non-zero; without a price table cost is reported
+  as "unavailable", never `$0`. Per-IP limits (`RATE_LIMIT_REQUESTS_PER_MINUTE`,
+  `RATE_LIMIT_HEAVY_PER_MINUTE`, `RATE_LIMIT_LOGIN_PER_MINUTE`) use an in-process
+  sliding window and return 429 with `Retry-After`. Agent runs keep their own
+  step/tool-call/token/timeout budgets.
+- **Auth (M3).** One shared access code (`DEMO_ACCESS_CODE`, server-side only;
+  `AUTH_ENABLED=false` disables auth for local dev/tests). Login compares the
+  code with a constant-time check and returns a stateless HMAC-SHA256 bearer
+  token (`SESSION_TTL_SECONDS`, default 24h) signed with `SESSION_SECRET`
+  (falling back to a derivation from the access code and any provider key;
+  set `SESSION_SECRET` in production). The browser holds the token only in an
+  HttpOnly cookie set by a Next server action; API requests authenticate with
+  `Authorization: Bearer`. There are no user accounts, roles, or per-user
+  data: anyone with the code can read/write every notebook and view the
+  observability dashboard, so a public demo must not contain sensitive
+  sources. Logout is client-side (cookie clear); a stateless token remains
+  valid until expiry unless `SESSION_SECRET` rotates. CSRF protection rests on
+  `SameSite=Lax` cookies, server actions, and the bearer header (no CSRF token).
+  The guard in `web/proxy.ts` is defence-in-depth; the API middleware is
+  authoritative and returns 401 with `WWW-Authenticate: Bearer`.
+- **Observability and logs (M3).** Every `/api/*` request except health writes
+  a bounded `request_events` row (request id, method, path, route template,
+  status, latency, error code/message for 5xx, client IP) best-effort with a
+  short timeout; recording failures never fail the request. `LOG_JSON=true`
+  emits one-line JSON logs with request/route/status/latency/error metadata;
+  tokens, access codes, API keys, request bodies, prompts, source text, and
+  conversation content are never logged. Error metadata is sanitized/truncated;
+  dashboard payloads never include IPs, headers, or bodies. `request_events`
+  stores the client IP for diagnostics but it is not exposed in the API
+  summary. No automatic retention job runs yet; the 7-day window is a query
+  filter only.
 
 ## 9. Failure behaviour
 
@@ -499,9 +622,15 @@ survives a run.
 | Web cannot reach API | Library/workspace render `ApiErrorPanel` with a safe message; no blank error page |
 | URL is private/invalid or fetch fails | 422 for blocked/invalid URL before insert; source row marked `failed` with a safe error message for fetch failures (201 response) |
 | Source has no text/chunks | 422 `InputError` (empty) or 400 `NoSourcesError`/422 no ready evidence on chat |
+| Wrong/missing/expired session token | API 401 `WWW-Authenticate: Bearer` (login itself 401 "Invalid access code", generic); signed-out pages 307 to `/login?next=`; signed-in `/login` → safe `next` |
+| Login brute force or per-IP burst | 429 with `Retry-After` (login bucket 8/min; general 180/min; heavy 30/min); web renders the safe `detail` message |
+| Daily request/token/spend cap reached | Heavy route rejected 429 with `Retry-After` until 00:00 UTC before any provider call; web shows the safe `detail`; spend cap only when prices are configured |
+| Usage ledger/database unreadable during cap check | 503 fail closed (`UsageLedgerError`); provider is not called; web shows the safe `detail` |
+| Observability disabled or unavailable | `/api/observability/summary` 404 when `OBSERVABILITY_ENABLED=false`; `/observability` renders an `ApiErrorPanel`; data recording failures never break requests |
+| Web guard cannot reach API | Proxy fails open; page-level `requireSession`/fetch render `ApiErrorPanel` instead of redirect loop |
 | Low memory | Compose limits; no local models; builds run sequentially |
 
-## 10. Deployment (M0–M2)
+## 10. Deployment (M0–M3)
 
 - `compose.yaml` defines `db` (`pgvector/pgvector:pg17`), `api` (built from
   `./backend`), `web` (built from `./web`), with healthchecks and `depends_on`
@@ -515,6 +644,24 @@ survives a run.
   (`env_ignore_empty`) so a copied example still selects demo mode.
 - `api` runs `python -m app.migrate` at container start, then uvicorn on port
   8000. `web` runs Next standalone on 3000 with `API_URL=http://api:8000`.
+- M3 demo operations: `make demo` builds/starts `db` + `api`, seeds the demo
+  notebook idempotently (`python -m app.seed` in the API container), then starts
+  `web`; `make seed SEED_ARGS=--reset` recreates only the seeded demo notebook.
+  Compose defaults enable access-code auth (`AUTH_ENABLED=true`,
+  `DEMO_ACCESS_CODE=studyloop-demo`), rate limits, daily caps, JSON logs, and
+  observability; override them in `.env`. Keys and the access code reach only
+  the `api` container; the web container receives `API_URL` and `COOKIE_SECURE`.
+- Public deployment (documented in `docs/DEMO.md` §5, not automated from this
+  repo): keep `API_BIND=127.0.0.1` and put a TLS reverse proxy on the same host
+  in front of the web port, forwarding to the web service only (never expose
+  the API directly); set a strong `DEMO_ACCESS_CODE` and `SESSION_SECRET`,
+  `COOKIE_SECURE=true`, `TRUST_PROXY_HEADERS=true` only behind a trusted
+  proxy, and configure price settings if a USD cap is wanted. Run one API
+  worker only (in-process rate-limit windows assume it).
+- CI: `.github/workflows/ci.yml` defines three jobs — `check` (`make setup` +
+  `make check`), `integration` (pgvector service + `python -m app.migrate` +
+  `pytest -m integration`), and `web-build` (`pnpm build`). The workflow has
+  not been executed on GitHub from this environment.
 - Images: `api` uses `python:3.12-slim` with `uv` (frozen lock, no dev deps,
   non-root `studyloop` user); `web` uses `node:22-alpine` multi-stage build
   (frozen lockfile, standalone runner, non-root user). `backend/.dockerignore`
@@ -529,8 +676,10 @@ survives a run.
 
 **AD-001 — Single user, no auth before M3.** *Why:* the first job is to prove
 the study loop and evals, not build accounts. *Consequence:* localhost binding
-only; public demo requires auth, rate limits, and spend caps first. *Revisit:*
-before any public URL or multi-user feature.
+only; public demo requires auth, rate limits, and spend caps first. *M3
+outcome:* a single shared access code + stateless session gates the demo; there
+are still no accounts or per-user data (AD-018). *Revisit:* before any
+multi-user feature.
 
 **AD-002 — Postgres + pgvector as the only stateful service.** *Why:* one
 backup/operational surface fits the laptop and the project scope; exact cosine
@@ -654,13 +803,54 @@ run token/cost totals count model turns, while generation-tool usage is
 recorded in tool-call summaries. *Revisit:* if trace replay/audit requires more
 fidelity or token accounting must include nested generation usage.
 
+**AD-018 — Shared access code + stateless HMAC session for the M3 demo, no
+accounts.** *Why:* the product stays single-user/local-first, but a public
+demo needs a gate without introducing an identity system, session store, or
+new dependency; stdlib `hmac`/`hashlib`/`secrets` keeps it small and portable.
+*Consequence:* one operator-set code, generic login errors, constant-time
+compare, login rate limiting, 24h HMAC token in an HttpOnly cookie; tokens
+survive API restarts and are not revocable until expiry (rotate
+`SESSION_SECRET` to invalidate all); no roles or per-user isolation; logout is
+cookie clearing. *Revisit:* when per-user libraries or per-user rate limits are
+needed (real accounts), or when a shared demo needs invite codes/revocation.
+
+**AD-019 — Durable provider-call ledger + fail-closed daily caps; in-process
+per-IP windows.** *Why:* spend/token/request caps must be checked against
+authoritative usage before provider work, and Postgres is already the only
+stateful service (AD-002); adding Redis only for rate limits would be
+infrastructure for an unmeasured load. *Consequence:* `provider_calls` ledger
+in Postgres backs UTC-day caps (429 + `Retry-After` to midnight, 503 if
+unreadable); per-IP sliding windows live in API process memory (single worker,
+reset on restart); USD cap enforced only with configured prices; no pricing
+table per model; no retention job yet. *Revisit:* before running multiple API
+workers or a sustained public demo (move windows to a shared store), and when
+provider prices need per-model configuration.
+
 ## 12. Open questions and revisit triggers
 
 - **Live BYOK baseline:** no provider key/model was available in the build
-  environment; both M1 and M2 committed baselines are demo-provider runs, and
+  environment; M1, M2, and M3 committed baselines are demo-provider runs, and
   the M2 agent eval uses the demo provider plus scripted fake-model invariants.
-  Run live baselines and a human citation/groundedness audit once a key is
-  configured in `.env`.
+  Run live baselines (including the M3 ablation with live embeddings) and the
+  human citation/groundedness/grading audits once a key is configured in
+  `.env`.
+- **Hosted public URL (M3):** the repo contains the hardened demo and the
+  deployment recipe (`docs/DEMO.md` §5), but no public URL was deployed from
+  this environment. *Trigger:* operator with a domain/TLS proxy and secrets.
+- **CI workflow unverified remotely:** `.github/workflows/ci.yml` is written
+  but was not run on GitHub here; verify the first push (runner Node 22/pnpm
+  version, pgvector service, `make setup`).
+- **Session revocation:** stateless tokens remain valid until expiry or
+  `SESSION_SECRET` rotation; access-code rotation alone does not revoke
+  outstanding tokens. Add a denylist/rotation policy if the demo is shared
+  beyond a controlled audience.
+- **Analytics retention and IP data:** `request_events`/`provider_calls` grow
+  without a retention job, and `request_events.client_ip` is stored for
+  diagnostics (not exposed by the summary API). Add retention/pruning and
+  decide on hashing if the demo is long-lived or privacy-sensitive.
+- **USD accounting:** spend cap and `cost_usd` remain unavailable unless both
+  price settings are configured; no per-model price table or budget alerts
+  exist yet.
 - **Demo quality bounds:** the demo provider is deterministic plumbing, not a
   quality model; quiz/card variety, short-answer grading agreement, and agent
   task success under a live model are unmeasured. Do not read demo numbers as
