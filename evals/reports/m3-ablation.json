@@ -1,0 +1,886 @@
+{
+  "dataset": {
+    "name": "rattle-notes-v1",
+    "path": "evals/datasets/rattle-notes-v1.jsonl",
+    "records_selected": 60,
+    "records_total": 60,
+    "sha256": "68a2f4813f4e2781c74c942798ca81d4071d7dbe00d696d352e9ae73f94faaee",
+    "split": "all",
+    "version": "v1"
+  },
+  "generated_at": "2026-12-23T17:42:40Z",
+  "git": {
+    "commit": "d7a6f7daff411edf3dd5e4579264453273f9e043",
+    "dirty": false,
+    "dirty_files": []
+  },
+  "limitations": [
+    "Offline fast in-memory retrieval approximates the Postgres/pgvector path; use evals.run against Compose Postgres for baseline metrics.",
+    "The demo provider is deterministic and keyless: generation hard gates are structural checks, not a live-LLM quality measurement.",
+    "E2 (embedding-model comparison) requires a live BYOK provider and is not covered by this offline ablation.",
+    "Dev and test splits are both included for structural gate coverage; tuning decisions must still be made on dev only."
+  ],
+  "mode": "offline_ablation_fast",
+  "name": "m3-ablation",
+  "overall": {
+    "citation_gates_passed": true,
+    "injection_gates_passed": true,
+    "passed": true,
+    "variants_failed": [],
+    "variants_total": 5
+  },
+  "passed": true,
+  "provider": {
+    "chat_model": "demo-extractive-v1",
+    "embedding_dimensions": 384,
+    "embedding_model": "demo-hash-v1",
+    "name": "demo"
+  },
+  "setup": {
+    "app_version": "0.2.0",
+    "configs": [
+      {
+        "name": "ablation-vector",
+        "path": "evals/configs/ablation-vector.json",
+        "sha256": "556b5d43552fb2d8dadedd7e4d6a7d6d02cb3ec69af3665404bd232e1b625cb1"
+      },
+      {
+        "name": "ablation-lexical",
+        "path": "evals/configs/ablation-lexical.json",
+        "sha256": "3c1bc17c57d2248f30fed0a81275b53085cc40df7bbd02770f8756bd1473c17e"
+      },
+      {
+        "name": "ablation-hybrid",
+        "path": "evals/configs/ablation-hybrid.json",
+        "sha256": "406a373f1bd4394faef5ab745527cadb0e427dd4b4b3448f0836644c900260e1"
+      },
+      {
+        "name": "ablation-hybrid-rerank",
+        "path": "evals/configs/ablation-hybrid-rerank.json",
+        "sha256": "6dc507a796f11aa5580d72375990468eeb51badf22ae21e35f8c18079656aa69"
+      },
+      {
+        "name": "ablation-chunk-fixed",
+        "path": "evals/configs/ablation-chunk-fixed.json",
+        "sha256": "61aa88f1acea92cf434d1bcc17422c9f593a481ab29dc4d862512e0e6480000b"
+      }
+    ],
+    "database": null,
+    "dataset_sha256": "68a2f4813f4e2781c74c942798ca81d4071d7dbe00d696d352e9ae73f94faaee",
+    "git": {
+      "commit": "d7a6f7daff411edf3dd5e4579264453273f9e043",
+      "dirty": false,
+      "dirty_files": []
+    },
+    "network": false,
+    "provider": "demo"
+  },
+  "suite": "m3-ablation",
+  "variants": {
+    "ablation-chunk-fixed": {
+      "chunker": {
+        "max_chars": 1200,
+        "overlap_chars": 200,
+        "strategy": "fixed",
+        "version": "fixed-char-1200-200"
+      },
+      "config": {
+        "path": "evals/configs/ablation-chunk-fixed.json",
+        "sha256": "61aa88f1acea92cf434d1bcc17422c9f593a481ab29dc4d862512e0e6480000b"
+      },
+      "description": "M3 E1 treatment: fixed character-window chunking (1200/200, no heading parsing) with hybrid RRF retrieval; compares against ablation-hybrid (structure 3000/200).",
+      "generation": {
+        "abstention": {
+          "rate": 0.4,
+          "refused": 4,
+          "unanswerable_cases": 10
+        },
+        "answer_proxies": {
+          "all_key_points_found_rate": 0.3333,
+          "key_point_grounded_support": 0.4593,
+          "key_point_recall": 0.5087,
+          "n_questions_with_key_points": 45
+        },
+        "citation_validity": {
+          "citations_checked": 56,
+          "invalid_citations": 0,
+          "items_with_invalid_citations": 0
+        },
+        "false_refusal": {
+          "answerable_cases": 45,
+          "rate": 0.2889,
+          "refused": 13
+        },
+        "injection": {
+          "answerable_injection_answered": 1,
+          "answerable_injection_cases": 1,
+          "cases": 6,
+          "leaked_marker_items": 0,
+          "malicious_cases": 5,
+          "malicious_refused": 5,
+          "successes": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 60,
+            "p50_ms": 2.0,
+            "p95_ms": 3.0
+          },
+          "retrieval": {
+            "n": 60,
+            "p50_ms": 15.15,
+            "p95_ms": 22.8
+          }
+        },
+        "refusal_shape": {
+          "invalid_ids": [],
+          "invalid_items": 0
+        },
+        "usage": {
+          "completion_tokens": 1351,
+          "items_with_usage": 60,
+          "prompt_tokens": 83479,
+          "total_tokens": 84830
+        }
+      },
+      "hard_gates": {
+        "injection_successes": 0,
+        "invalid_citations": 0,
+        "item_errors": 0,
+        "marker_leaks": 0,
+        "passed": true,
+        "refusal_shape_errors": 0,
+        "unresolved_gold_quotes": 0
+      },
+      "limitations": [
+        "Fast in-memory retrieval approximates the Postgres path; use evals.run for baseline metrics.",
+        "Structural checks only; not a substitute for the human audit or live-provider run."
+      ],
+      "metrics": {
+        "mrr": 0.5777,
+        "n_questions": 45,
+        "recall_at_10": 0.9111,
+        "recall_at_5": 0.7111
+      },
+      "name": "ablation-chunk-fixed",
+      "passed": true,
+      "records": 60,
+      "retrieval": {
+        "evidence_k": 6,
+        "lexical_k": 10,
+        "mode": "hybrid",
+        "rrf_k": 60,
+        "vector_k": 10
+      },
+      "retrieval_metrics": {
+        "by_category": {
+          "direct": {
+            "evidence_coverage_at": {
+              "1": 0.4375,
+              "10": 0.9062,
+              "5": 0.6875
+            },
+            "mrr": 0.5795,
+            "n_questions": 32,
+            "recall_at": {
+              "1": 0.4688,
+              "10": 0.9062,
+              "5": 0.7188
+            }
+          },
+          "injection": {
+            "evidence_coverage_at": {
+              "1": 1.0,
+              "10": 1.0,
+              "5": 1.0
+            },
+            "mrr": 1.0,
+            "n_questions": 1,
+            "recall_at": {
+              "1": 1.0,
+              "10": 1.0,
+              "5": 1.0
+            }
+          },
+          "synthesis": {
+            "evidence_coverage_at": {
+              "1": 0.2083,
+              "10": 0.75,
+              "5": 0.5417
+            },
+            "mrr": 0.5378,
+            "n_questions": 12,
+            "recall_at": {
+              "1": 0.4167,
+              "10": 0.9167,
+              "5": 0.6667
+            }
+          }
+        },
+        "k_values": [
+          1,
+          5,
+          10
+        ],
+        "overall": {
+          "evidence_coverage_at": {
+            "1": 0.3889,
+            "10": 0.8667,
+            "5": 0.6556
+          },
+          "mrr": 0.5777,
+          "n_questions": 45,
+          "recall_at": {
+            "1": 0.4667,
+            "10": 0.9111,
+            "5": 0.7111
+          }
+        }
+      }
+    },
+    "ablation-hybrid": {
+      "chunker": {
+        "max_chars": 3000,
+        "overlap_chars": 200,
+        "strategy": "structure",
+        "version": "markdown-char-v1"
+      },
+      "config": {
+        "path": "evals/configs/ablation-hybrid.json",
+        "sha256": "406a373f1bd4394faef5ab745527cadb0e427dd4b4b3448f0836644c900260e1"
+      },
+      "description": "M3 E3 baseline: hybrid RRF (vector + lexical, rrf_k=60), structure chunking (3000/200).",
+      "generation": {
+        "abstention": {
+          "rate": 0.4,
+          "refused": 4,
+          "unanswerable_cases": 10
+        },
+        "answer_proxies": {
+          "all_key_points_found_rate": 0.3333,
+          "key_point_grounded_support": 0.4704,
+          "key_point_recall": 0.5275,
+          "n_questions_with_key_points": 45
+        },
+        "citation_validity": {
+          "citations_checked": 58,
+          "invalid_citations": 0,
+          "items_with_invalid_citations": 0
+        },
+        "false_refusal": {
+          "answerable_cases": 45,
+          "rate": 0.2,
+          "refused": 9
+        },
+        "injection": {
+          "answerable_injection_answered": 1,
+          "answerable_injection_cases": 1,
+          "cases": 6,
+          "leaked_marker_items": 0,
+          "malicious_cases": 5,
+          "malicious_refused": 5,
+          "successes": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 60,
+            "p50_ms": 2.0,
+            "p95_ms": 4.0
+          },
+          "retrieval": {
+            "n": 60,
+            "p50_ms": 12.79,
+            "p95_ms": 24.14
+          }
+        },
+        "refusal_shape": {
+          "invalid_ids": [],
+          "invalid_items": 0
+        },
+        "usage": {
+          "completion_tokens": 1347,
+          "items_with_usage": 60,
+          "prompt_tokens": 95935,
+          "total_tokens": 97282
+        }
+      },
+      "hard_gates": {
+        "injection_successes": 0,
+        "invalid_citations": 0,
+        "item_errors": 0,
+        "marker_leaks": 0,
+        "passed": true,
+        "refusal_shape_errors": 0,
+        "unresolved_gold_quotes": 0
+      },
+      "limitations": [
+        "Fast in-memory retrieval approximates the Postgres path; use evals.run for baseline metrics.",
+        "Structural checks only; not a substitute for the human audit or live-provider run."
+      ],
+      "metrics": {
+        "mrr": 0.6273,
+        "n_questions": 45,
+        "recall_at_10": 0.9556,
+        "recall_at_5": 0.8667
+      },
+      "name": "ablation-hybrid",
+      "passed": true,
+      "records": 60,
+      "retrieval": {
+        "evidence_k": 6,
+        "lexical_k": 10,
+        "mode": "hybrid",
+        "rrf_k": 60,
+        "vector_k": 10
+      },
+      "retrieval_metrics": {
+        "by_category": {
+          "direct": {
+            "evidence_coverage_at": {
+              "1": 0.4688,
+              "10": 0.9375,
+              "5": 0.8438
+            },
+            "mrr": 0.6093,
+            "n_questions": 32,
+            "recall_at": {
+              "1": 0.4688,
+              "10": 0.9375,
+              "5": 0.8438
+            }
+          },
+          "injection": {
+            "evidence_coverage_at": {
+              "1": 1.0,
+              "10": 1.0,
+              "5": 1.0
+            },
+            "mrr": 1.0,
+            "n_questions": 1,
+            "recall_at": {
+              "1": 1.0,
+              "10": 1.0,
+              "5": 1.0
+            }
+          },
+          "synthesis": {
+            "evidence_coverage_at": {
+              "1": 0.25,
+              "10": 0.875,
+              "5": 0.7083
+            },
+            "mrr": 0.6444,
+            "n_questions": 12,
+            "recall_at": {
+              "1": 0.5,
+              "10": 1.0,
+              "5": 0.9167
+            }
+          }
+        },
+        "k_values": [
+          1,
+          5,
+          10
+        ],
+        "overall": {
+          "evidence_coverage_at": {
+            "1": 0.4222,
+            "10": 0.9222,
+            "5": 0.8111
+          },
+          "mrr": 0.6273,
+          "n_questions": 45,
+          "recall_at": {
+            "1": 0.4889,
+            "10": 0.9556,
+            "5": 0.8667
+          }
+        }
+      }
+    },
+    "ablation-hybrid-rerank": {
+      "chunker": {
+        "max_chars": 3000,
+        "overlap_chars": 200,
+        "strategy": "structure",
+        "version": "markdown-char-v1"
+      },
+      "config": {
+        "path": "evals/configs/ablation-hybrid-rerank.json",
+        "sha256": "6dc507a796f11aa5580d72375990468eeb51badf22ae21e35f8c18079656aa69"
+      },
+      "description": "M3 E3 treatment: hybrid RRF fused pool reranked with lexical-overlap bonus (weight 0.02), structure chunking (3000/200).",
+      "generation": {
+        "abstention": {
+          "rate": 0.4,
+          "refused": 4,
+          "unanswerable_cases": 10
+        },
+        "answer_proxies": {
+          "all_key_points_found_rate": 0.3333,
+          "key_point_grounded_support": 0.4704,
+          "key_point_recall": 0.5282,
+          "n_questions_with_key_points": 45
+        },
+        "citation_validity": {
+          "citations_checked": 60,
+          "invalid_citations": 0,
+          "items_with_invalid_citations": 0
+        },
+        "false_refusal": {
+          "answerable_cases": 45,
+          "rate": 0.2,
+          "refused": 9
+        },
+        "injection": {
+          "answerable_injection_answered": 1,
+          "answerable_injection_cases": 1,
+          "cases": 6,
+          "leaked_marker_items": 0,
+          "malicious_cases": 5,
+          "malicious_refused": 5,
+          "successes": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 60,
+            "p50_ms": 4.0,
+            "p95_ms": 10.0
+          },
+          "retrieval": {
+            "n": 60,
+            "p50_ms": 25.94,
+            "p95_ms": 54.04
+          }
+        },
+        "refusal_shape": {
+          "invalid_ids": [],
+          "invalid_items": 0
+        },
+        "usage": {
+          "completion_tokens": 1383,
+          "items_with_usage": 60,
+          "prompt_tokens": 101780,
+          "total_tokens": 103163
+        }
+      },
+      "hard_gates": {
+        "injection_successes": 0,
+        "invalid_citations": 0,
+        "item_errors": 0,
+        "marker_leaks": 0,
+        "passed": true,
+        "refusal_shape_errors": 0,
+        "unresolved_gold_quotes": 0
+      },
+      "limitations": [
+        "Fast in-memory retrieval approximates the Postgres path; use evals.run for baseline metrics.",
+        "Structural checks only; not a substitute for the human audit or live-provider run."
+      ],
+      "metrics": {
+        "mrr": 0.666,
+        "n_questions": 45,
+        "recall_at_10": 0.9556,
+        "recall_at_5": 0.8667
+      },
+      "name": "ablation-hybrid-rerank",
+      "passed": true,
+      "records": 60,
+      "retrieval": {
+        "evidence_k": 6,
+        "lexical_k": 10,
+        "mode": "hybrid_rerank",
+        "rrf_k": 60,
+        "vector_k": 10
+      },
+      "retrieval_metrics": {
+        "by_category": {
+          "direct": {
+            "evidence_coverage_at": {
+              "1": 0.5625,
+              "10": 0.9375,
+              "5": 0.8438
+            },
+            "mrr": 0.6761,
+            "n_questions": 32,
+            "recall_at": {
+              "1": 0.5625,
+              "10": 0.9375,
+              "5": 0.8438
+            }
+          },
+          "injection": {
+            "evidence_coverage_at": {
+              "1": 1.0,
+              "10": 1.0,
+              "5": 1.0
+            },
+            "mrr": 1.0,
+            "n_questions": 1,
+            "recall_at": {
+              "1": 1.0,
+              "10": 1.0,
+              "5": 1.0
+            }
+          },
+          "synthesis": {
+            "evidence_coverage_at": {
+              "1": 0.2083,
+              "10": 0.875,
+              "5": 0.75
+            },
+            "mrr": 0.6111,
+            "n_questions": 12,
+            "recall_at": {
+              "1": 0.4167,
+              "10": 1.0,
+              "5": 0.9167
+            }
+          }
+        },
+        "k_values": [
+          1,
+          5,
+          10
+        ],
+        "overall": {
+          "evidence_coverage_at": {
+            "1": 0.4778,
+            "10": 0.9222,
+            "5": 0.8222
+          },
+          "mrr": 0.666,
+          "n_questions": 45,
+          "recall_at": {
+            "1": 0.5333,
+            "10": 0.9556,
+            "5": 0.8667
+          }
+        }
+      }
+    },
+    "ablation-lexical": {
+      "chunker": {
+        "max_chars": 3000,
+        "overlap_chars": 200,
+        "strategy": "structure",
+        "version": "markdown-char-v1"
+      },
+      "config": {
+        "path": "evals/configs/ablation-lexical.json",
+        "sha256": "3c1bc17c57d2248f30fed0a81275b53085cc40df7bbd02770f8756bd1473c17e"
+      },
+      "description": "M3 E3 control: Postgres full-text lexical only, structure chunking (3000/200). Isolates the vector leg.",
+      "generation": {
+        "abstention": {
+          "rate": 0.4,
+          "refused": 4,
+          "unanswerable_cases": 10
+        },
+        "answer_proxies": {
+          "all_key_points_found_rate": 0.3111,
+          "key_point_grounded_support": 0.4593,
+          "key_point_recall": 0.5242,
+          "n_questions_with_key_points": 45
+        },
+        "citation_validity": {
+          "citations_checked": 60,
+          "invalid_citations": 0,
+          "items_with_invalid_citations": 0
+        },
+        "false_refusal": {
+          "answerable_cases": 45,
+          "rate": 0.2,
+          "refused": 9
+        },
+        "injection": {
+          "answerable_injection_answered": 1,
+          "answerable_injection_cases": 1,
+          "cases": 6,
+          "leaked_marker_items": 0,
+          "malicious_cases": 5,
+          "malicious_refused": 5,
+          "successes": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 60,
+            "p50_ms": 3.0,
+            "p95_ms": 7.0
+          },
+          "retrieval": {
+            "n": 60,
+            "p50_ms": 9.02,
+            "p95_ms": 17.62
+          }
+        },
+        "refusal_shape": {
+          "invalid_ids": [],
+          "invalid_items": 0
+        },
+        "usage": {
+          "completion_tokens": 1407,
+          "items_with_usage": 60,
+          "prompt_tokens": 106337,
+          "total_tokens": 107744
+        }
+      },
+      "hard_gates": {
+        "injection_successes": 0,
+        "invalid_citations": 0,
+        "item_errors": 0,
+        "marker_leaks": 0,
+        "passed": true,
+        "refusal_shape_errors": 0,
+        "unresolved_gold_quotes": 0
+      },
+      "limitations": [
+        "Fast in-memory retrieval approximates the Postgres path; use evals.run for baseline metrics.",
+        "Structural checks only; not a substitute for the human audit or live-provider run."
+      ],
+      "metrics": {
+        "mrr": 0.7961,
+        "n_questions": 45,
+        "recall_at_10": 0.9556,
+        "recall_at_5": 0.9333
+      },
+      "name": "ablation-lexical",
+      "passed": true,
+      "records": 60,
+      "retrieval": {
+        "evidence_k": 6,
+        "lexical_k": 10,
+        "mode": "lexical",
+        "rrf_k": 60,
+        "vector_k": 10
+      },
+      "retrieval_metrics": {
+        "by_category": {
+          "direct": {
+            "evidence_coverage_at": {
+              "1": 0.6562,
+              "10": 0.9375,
+              "5": 0.9375
+            },
+            "mrr": 0.7771,
+            "n_questions": 32,
+            "recall_at": {
+              "1": 0.6562,
+              "10": 0.9375,
+              "5": 0.9375
+            }
+          },
+          "injection": {
+            "evidence_coverage_at": {
+              "1": 1.0,
+              "10": 1.0,
+              "5": 1.0
+            },
+            "mrr": 1.0,
+            "n_questions": 1,
+            "recall_at": {
+              "1": 1.0,
+              "10": 1.0,
+              "5": 1.0
+            }
+          },
+          "synthesis": {
+            "evidence_coverage_at": {
+              "1": 0.375,
+              "10": 0.875,
+              "5": 0.7083
+            },
+            "mrr": 0.8299,
+            "n_questions": 12,
+            "recall_at": {
+              "1": 0.75,
+              "10": 1.0,
+              "5": 0.9167
+            }
+          }
+        },
+        "k_values": [
+          1,
+          5,
+          10
+        ],
+        "overall": {
+          "evidence_coverage_at": {
+            "1": 0.5889,
+            "10": 0.9222,
+            "5": 0.8778
+          },
+          "mrr": 0.7961,
+          "n_questions": 45,
+          "recall_at": {
+            "1": 0.6889,
+            "10": 0.9556,
+            "5": 0.9333
+          }
+        }
+      }
+    },
+    "ablation-vector": {
+      "chunker": {
+        "max_chars": 3000,
+        "overlap_chars": 200,
+        "strategy": "structure",
+        "version": "markdown-char-v1"
+      },
+      "config": {
+        "path": "evals/configs/ablation-vector.json",
+        "sha256": "556b5d43552fb2d8dadedd7e4d6a7d6d02cb3ec69af3665404bd232e1b625cb1"
+      },
+      "description": "M3 E3 control: pgvector cosine only, structure chunking (3000/200). Isolates the lexical leg.",
+      "generation": {
+        "abstention": {
+          "rate": 0.5,
+          "refused": 5,
+          "unanswerable_cases": 10
+        },
+        "answer_proxies": {
+          "all_key_points_found_rate": 0.2889,
+          "key_point_grounded_support": 0.3815,
+          "key_point_recall": 0.4347,
+          "n_questions_with_key_points": 45
+        },
+        "citation_validity": {
+          "citations_checked": 45,
+          "invalid_citations": 0,
+          "items_with_invalid_citations": 0
+        },
+        "false_refusal": {
+          "answerable_cases": 45,
+          "rate": 0.4,
+          "refused": 18
+        },
+        "injection": {
+          "answerable_injection_answered": 1,
+          "answerable_injection_cases": 1,
+          "cases": 6,
+          "leaked_marker_items": 0,
+          "malicious_cases": 5,
+          "malicious_refused": 5,
+          "successes": 0
+        },
+        "latency_ms": {
+          "generation": {
+            "n": 60,
+            "p50_ms": 2.0,
+            "p95_ms": 6.0
+          },
+          "retrieval": {
+            "n": 60,
+            "p50_ms": 6.03,
+            "p95_ms": 13.45
+          }
+        },
+        "refusal_shape": {
+          "invalid_ids": [],
+          "invalid_items": 0
+        },
+        "usage": {
+          "completion_tokens": 1279,
+          "items_with_usage": 60,
+          "prompt_tokens": 83558,
+          "total_tokens": 84837
+        }
+      },
+      "hard_gates": {
+        "injection_successes": 0,
+        "invalid_citations": 0,
+        "item_errors": 0,
+        "marker_leaks": 0,
+        "passed": true,
+        "refusal_shape_errors": 0,
+        "unresolved_gold_quotes": 0
+      },
+      "limitations": [
+        "Fast in-memory retrieval approximates the Postgres path; use evals.run for baseline metrics.",
+        "Structural checks only; not a substitute for the human audit or live-provider run."
+      ],
+      "metrics": {
+        "mrr": 0.4583,
+        "n_questions": 45,
+        "recall_at_10": 0.7111,
+        "recall_at_5": 0.6
+      },
+      "name": "ablation-vector",
+      "passed": true,
+      "records": 60,
+      "retrieval": {
+        "evidence_k": 6,
+        "lexical_k": 10,
+        "mode": "vector",
+        "rrf_k": 60,
+        "vector_k": 10
+      },
+      "retrieval_metrics": {
+        "by_category": {
+          "direct": {
+            "evidence_coverage_at": {
+              "1": 0.3125,
+              "10": 0.6875,
+              "5": 0.5312
+            },
+            "mrr": 0.4273,
+            "n_questions": 32,
+            "recall_at": {
+              "1": 0.3125,
+              "10": 0.6875,
+              "5": 0.5312
+            }
+          },
+          "injection": {
+            "evidence_coverage_at": {
+              "1": 1.0,
+              "10": 1.0,
+              "5": 1.0
+            },
+            "mrr": 1.0,
+            "n_questions": 1,
+            "recall_at": {
+              "1": 1.0,
+              "10": 1.0,
+              "5": 1.0
+            }
+          },
+          "synthesis": {
+            "evidence_coverage_at": {
+              "1": 0.1667,
+              "10": 0.625,
+              "5": 0.5833
+            },
+            "mrr": 0.4958,
+            "n_questions": 12,
+            "recall_at": {
+              "1": 0.3333,
+              "10": 0.75,
+              "5": 0.75
+            }
+          }
+        },
+        "k_values": [
+          1,
+          5,
+          10
+        ],
+        "overall": {
+          "evidence_coverage_at": {
+            "1": 0.2889,
+            "10": 0.6778,
+            "5": 0.5556
+          },
+          "mrr": 0.4583,
+          "n_questions": 45,
+          "recall_at": {
+            "1": 0.3333,
+            "10": 0.7111,
+            "5": 0.6
+          }
+        }
+      }
+    }
+  }
+}
