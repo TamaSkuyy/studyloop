@@ -46,29 +46,31 @@ export default async function HomePage() {
       <Masthead auth={authState} current="library" />
 
       <main id="main">
-        <section className="hero hero-compact" aria-labelledby="hero-heading">
-          <p className="eyebrow">The Grounded Study Loop</p>
-          <h1 id="hero-heading">
-            Study, with the{" "}
-            <span className="hero-em">
-              <em>evidence in view.</em>
-            </span>
-          </h1>
-          <p className="lede">
-            Collect the notes and pages you are studying, then ask questions that cite the exact
-            chunks they used — or a refusal when the evidence is not there. Turn the same sources
-            into quizzes and flashcards, review with spaced repetition, and track mastery from
-            your own answers. The study assistant plans reviews and drafts study material, but
-            never invents ratings or attempts.
-          </p>
-          {meta ? (
-            <p className="provider-line">
-              <Stamp tone={meta.provider.name === "demo" ? "warn" : "neutral"}>
-                {providerStampLabel(meta.provider)}
-              </Stamp>
-              <span>{providerHeaderNote(meta.provider)}</span>
+        <section className="hero hero-compact home-hero" aria-labelledby="hero-heading">
+          <div className="hero-main">
+            <p className="eyebrow">The Grounded Study Loop</p>
+            <h1 id="hero-heading">
+              Study, with the{" "}
+              <span className="hero-em">
+                <em>evidence in view.</em>
+              </span>
+            </h1>
+          </div>
+          <div className="hero-aside">
+            <p className="lede">
+              Collect the notes and pages you are studying, then ask questions that cite the exact
+              chunks they used — or a refusal when the evidence is not there. Turn the same
+              sources into quizzes and flashcards, review with spaced repetition, and track
+              mastery from your own answers. The study assistant plans reviews and drafts study
+              material, but never invents ratings or attempts.
             </p>
-          ) : null}
+            {meta ? (
+              <p className="provider-line">
+                <Stamp tone="neutral">{providerStampLabel(meta.provider)}</Stamp>
+                <span>{providerHeaderNote(meta.provider)}</span>
+              </p>
+            ) : null}
+          </div>
         </section>
 
         <section className="library-grid" aria-label="Notebook library">

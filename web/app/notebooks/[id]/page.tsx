@@ -282,7 +282,7 @@ export default async function NotebookPage({ params, searchParams }: PageProps) 
           <div className="workspace-title-row">
             <h1 className="workspace-title">{notebook.title}</h1>
             {provider ? (
-              <Stamp tone={provider.name === "demo" ? "warn" : "neutral"}>
+              <Stamp tone="neutral">
                 {providerStampLabel(provider)}
               </Stamp>
             ) : null}

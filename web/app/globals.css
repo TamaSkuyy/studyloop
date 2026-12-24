@@ -128,12 +128,23 @@ code {
 }
 
 .page {
-  max-width: 1080px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0 auto;
-  padding-top: max(28px, env(safe-area-inset-top));
-  padding-right: max(28px, env(safe-area-inset-right));
-  padding-bottom: max(48px, env(safe-area-inset-bottom));
-  padding-left: max(28px, env(safe-area-inset-left));
+  padding-top: max(22px, env(safe-area-inset-top));
+  padding-right: clamp(18px, 2.4vw, 48px);
+  padding-bottom: max(32px, env(safe-area-inset-bottom));
+  padding-left: clamp(18px, 2.4vw, 48px);
+}
+
+.page > main {
+  flex: 1 0 auto;
+  width: 100%;
+  min-width: 0;
 }
 
 /* Top bar */
@@ -179,20 +190,6 @@ code {
   font-size: 1.36rem;
   letter-spacing: 0.005em;
   font-weight: 600;
-}
-
-.milestone {
-  font-family: var(--mono);
-  font-size: 0.7rem;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--paper);
-  background: var(--ink);
-  border: 1px solid var(--ink);
-  border-radius: var(--stamp-radius);
-  padding: 6px 10px;
-  white-space: nowrap;
 }
 
 /* Hero */
@@ -253,7 +250,7 @@ code {
   background: var(--card);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  padding: 24px;
+  padding: clamp(20px, 1.9vw, 30px);
 }
 
 .panel-head {
@@ -705,17 +702,17 @@ footer p {
 
 /* Compact library hero */
 .hero.hero-compact {
-  padding: 40px 0 34px;
-  max-width: 860px;
+  padding: clamp(36px, 5.5vh, 64px) 0 clamp(28px, 4vh, 44px);
+  max-width: none;
 }
 
 .hero.hero-compact h1 {
-  font-size: clamp(2.2rem, 5.2vw, 3.5rem);
+  font-size: clamp(2.3rem, 4.4vw, 4.8rem);
   margin-bottom: 18px;
 }
 
 .hero.hero-compact .lede {
-  max-width: 680px;
+  max-width: 56ch;
 }
 
 .provider-line {
@@ -1113,8 +1110,8 @@ footer p {
 /* Notebook library */
 .library-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr);
-  gap: 22px;
+  grid-template-columns: minmax(300px, 0.65fr) minmax(0, 1.9fr);
+  gap: clamp(18px, 1.8vw, 28px);
   align-items: start;
 }
 
@@ -1186,8 +1183,8 @@ footer p {
 
 /* Workspace header */
 .workspace-head {
-  padding: 22px 0 22px;
-  margin-bottom: 24px;
+  padding: clamp(18px, 2.4vh, 28px) 0 clamp(18px, 2.4vh, 28px);
+  margin-bottom: clamp(20px, 2vw, 28px);
   border-bottom: 1px solid var(--ink);
   min-width: 0;
 }
@@ -1231,7 +1228,7 @@ footer p {
   margin: 0;
   min-width: 0;
   font-family: var(--serif);
-  font-size: clamp(1.9rem, 3.6vw, 2.7rem);
+  font-size: clamp(1.9rem, 3.1vw, 3.1rem);
   font-weight: 700;
   line-height: 1.08;
   letter-spacing: -0.015em;
@@ -1257,8 +1254,8 @@ footer p {
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
-  gap: 22px;
+  grid-template-columns: minmax(320px, 0.85fr) minmax(0, 1.85fr);
+  gap: clamp(18px, 1.8vw, 28px);
   align-items: start;
 }
 
@@ -1463,6 +1460,7 @@ footer p {
 
 .answer-text {
   margin: 0;
+  max-width: 88ch;
   font-size: 0.94rem;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1777,8 +1775,8 @@ footer p {
 /* Shared M2 layout primitives */
 .study-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.35fr);
-  gap: 22px;
+  grid-template-columns: minmax(320px, 0.85fr) minmax(0, 1.85fr);
+  gap: clamp(18px, 1.8vw, 28px);
   align-items: start;
 }
 
@@ -2405,7 +2403,7 @@ footer p {
 
 /* ---- Flashcards + FSRS review ---- */
 .review-grid {
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr);
+  grid-template-columns: minmax(320px, 0.85fr) minmax(0, 1.6fr);
 }
 
 .review-stats {
@@ -2835,8 +2833,8 @@ footer p {
 
 .assistant-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.85fr);
-  gap: 22px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.72fr);
+  gap: clamp(18px, 1.8vw, 28px);
   align-items: start;
 }
 
@@ -3452,7 +3450,8 @@ footer p {
 }
 
 .login-panel {
-  max-width: 620px;
+  width: 100%;
+  max-width: none;
   min-width: 0;
 }
 
@@ -3484,7 +3483,7 @@ footer p {
 .obs-stack {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: clamp(18px, 1.8vw, 28px);
   min-width: 0;
 }
 
@@ -3539,7 +3538,7 @@ footer p {
 .obs-two-col {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
+  gap: clamp(18px, 1.8vw, 28px);
   align-items: start;
   min-width: 0;
 }
@@ -3747,7 +3746,7 @@ footer p {
   display: flex;
   align-items: center;
   min-height: 100vh;
-  max-width: 760px;
+  max-width: 860px;
   margin: 0 auto;
   padding: 48px 18px;
 }
@@ -3838,5 +3837,179 @@ footer p {
   .topnav-link[aria-current="page"],
   .window-tab[aria-current="page"] {
     border-bottom-color: var(--ink);
+  }
+}
+
+/* ==========================================================================
+   Full-bleed layout
+   The shell fills the browser viewport with fluid gutters. Home and sign-in
+   use the horizontal room with two-column layouts; on narrow screens every
+   grid collapses to one column. Uses only the Seal & Paper tokens above.
+   ========================================================================== */
+
+/* Home: title + intro side by side on desktop, stacked below 1100px */
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+  align-items: end;
+  gap: clamp(24px, 4vw, 72px);
+}
+
+.home-hero .hero-main {
+  min-width: 0;
+}
+
+.home-hero .hero-main h1 {
+  margin-bottom: 0;
+}
+
+.home-hero .hero-aside {
+  min-width: 0;
+  padding-bottom: 6px;
+}
+
+.home-hero .hero-aside .lede {
+  max-width: 54ch;
+  font-size: clamp(1.02rem, 1.1vw, 1.16rem);
+}
+
+.home-hero .provider-line {
+  margin-top: 18px;
+}
+
+/* Sign-in: headline and form share the viewport width on desktop */
+.login-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(340px, 520px);
+  align-items: center;
+  gap: clamp(28px, 5vw, 96px);
+  padding: clamp(36px, 7vh, 88px) 0 clamp(28px, 5vh, 56px);
+}
+
+/* Let the sign-in layout fill the space between masthead and footer so the
+   headline and form sit optically centered on tall screens instead of
+   floating at the top. Browsers without :has() keep the plain block layout. */
+.page > main:has(> .login-layout) {
+  display: flex;
+  flex-direction: column;
+}
+
+.login-layout {
+  flex: 1 0 auto;
+}
+
+.login-layout .login-hero {
+  padding: 0;
+  max-width: none;
+}
+
+.login-layout .login-hero h1 {
+  font-size: clamp(2.5rem, 4.8vw, 5rem);
+  margin-bottom: clamp(18px, 2.4vh, 28px);
+}
+
+.login-layout .login-hero .lede {
+  max-width: 52ch;
+  font-size: clamp(1.02rem, 1.1vw, 1.16rem);
+}
+
+.login-layout .login-panel {
+  padding: clamp(24px, 2.4vw, 38px);
+}
+
+/* Wide screens: roomier notebook cards and stat tiles, larger headings */
+@media (min-width: 1400px) {
+  .notebook-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    gap: 12px;
+    margin-top: 18px;
+    border-top: 0;
+  }
+
+  .notebook-row {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--paper);
+  }
+
+  .notebook-row:last-child {
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .notebook-side {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .notebook-open {
+    margin-left: auto;
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  }
+}
+
+@media (min-width: 1800px) {
+  .panel h2 {
+    font-size: 1.32rem;
+  }
+
+  .workspace-meta {
+    font-size: 0.9rem;
+  }
+}
+
+@media (max-width: 1100px) {
+  .home-hero {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: clamp(18px, 3vw, 30px);
+  }
+
+  .home-hero .hero-aside {
+    padding-bottom: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .login-layout {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: clamp(22px, 4vw, 34px);
+  }
+}
+
+@media (max-width: 600px) {
+  /* 16px keeps mobile browsers from zooming the page when a field is focused. */
+  .field input[type="text"],
+  .field input[type="url"],
+  .field input[type="password"],
+  .field select,
+  .field textarea {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 460px) {
+  .page {
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-left: max(16px, env(safe-area-inset-left));
+  }
+
+  .login-layout .login-hero h1 {
+    font-size: clamp(2.05rem, 10vw, 2.55rem);
+  }
+
+  .panel {
+    padding: 18px;
   }
 }

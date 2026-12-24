@@ -171,7 +171,7 @@ export function ChatPanel({
                   </span>
                   <span>
                     {turn.response.provider.name === "demo"
-                      ? "Demo provider"
+                      ? "Local provider"
                       : turn.response.provider.chat_model}
                   </span>
                 </p>

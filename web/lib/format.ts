@@ -51,7 +51,7 @@ export function formatBytes(bytes: number): string {
   return `${rounded} ${units[unit]}`;
 }
 
-/** The demo provider runs without an API key: answers are extractive. */
+/** The built-in provider runs without an API key: answers are extractive. */
 export function isDemoProvider(provider: ProviderInfo | null | undefined): boolean {
   return provider?.name === "demo";
 }
@@ -62,7 +62,7 @@ export function providerHeaderNote(provider: ProviderInfo | null | undefined): s
     return "";
   }
   if (isDemoProvider(provider)) {
-    return "Demo provider · extractive answers · citations validated";
+    return "Local extractive provider · citations validated";
   }
   return `${provider.name} · ${provider.chat_model}`;
 }
@@ -72,7 +72,7 @@ export function providerStampLabel(provider: ProviderInfo | null | undefined): s
   if (!provider) {
     return "Provider unknown";
   }
-  return isDemoProvider(provider) ? "Demo provider" : provider.name;
+  return isDemoProvider(provider) ? "Local provider" : provider.name;
 }
 
 /** One-line provider note shown under answers once provider info is available. */
@@ -81,7 +81,7 @@ export function providerNote(provider: ProviderInfo | null | undefined): string 
     return "";
   }
   if (isDemoProvider(provider)) {
-    return "Demo provider (no API key): extractive answers; citations are still validated.";
+    return "Local provider (no API key): extractive answers; citations are still validated.";
   }
   return `Live model: ${provider.chat_model} (${provider.name})`;
 }
@@ -363,13 +363,13 @@ export function resultKindLabel(kind: AgentResultKind | null | undefined): strin
   }
 }
 
-/** Provider note for the study assistant (demo runs a deterministic policy). */
+/** Provider note for the study assistant (the local provider runs a deterministic policy). */
 export function assistantProviderNote(provider: ProviderInfo | null | undefined): string {
   if (!provider) {
     return "";
   }
   if (isDemoProvider(provider)) {
-    return "Demo provider (no API key): the study assistant runs a keyless deterministic policy through the same tools, trace, and citation checks as a live model.";
+    return "Local provider (no API key): the study assistant runs a deterministic policy through the same tools, trace, and citation checks as a live model.";
   }
   return `Live model: ${provider.chat_model} (${provider.name}). Every tool call and grading path is traced.`;
 }

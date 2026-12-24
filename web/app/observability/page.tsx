@@ -102,7 +102,7 @@ export default async function ObservabilityPage({ searchParams }: PageProps) {
               <p className="error-panel-message">
                 The API answered, but it is not serving the observability summary. Either{" "}
                 <code>OBSERVABILITY_ENABLED</code> is set to <code>false</code> for this stack, or
-                the running API predates the M3 observability endpoints.
+                the running API does not expose the observability endpoints yet.
               </p>
               <p className="panel-note">
                 Ask the operator to enable observability and restart the API. No usage data is

@@ -258,9 +258,15 @@ minutes.
 
 **Scope**
 
-- [x] UI polish: empty/loading/error/not-found states, responsive layout
-  verified at 1280 px and 390 px, keyboard/focus checks, seeded demo notebook
-  and original corpus (`backend/app/demo_corpus/`).
+- [x] UI polish: empty/loading/error/not-found states, full-bleed responsive
+  layout verified at 1280/1440/1920 px and 390 px, keyboard/focus checks,
+  seeded demo notebook and original corpus (`backend/app/demo_corpus/`).
+  Presentation pass (2026-12-24): removed milestone stamps and "Demo provider"
+  placeholders from the UI (neutral `Local provider` stamps and plain-language
+  disclosure instead), made every screen use the full browser width with fluid
+  gutters, and moved the web container healthcheck to `/healthz` so it no
+  longer generates auth-session traffic; see `docs/DESIGN.md` and
+  `docs/ARCHITECTURE.md` §5.
 - [x] Single-user demo behind auth, rate limits, and hard spend caps: access
   code login (`AUTH_ENABLED`, `DEMO_ACCESS_CODE`), HMAC session tokens,
   per-IP general/heavy/login buckets with `Retry-After`, daily request/token
@@ -277,8 +283,8 @@ minutes.
   committed report `evals/reports/m3-ablation.json`; protocol and caveats in
   `docs/EVALUATION.md` §8.4.
 - [x] README case study: architecture diagram, measured results, trade-offs,
-  limitations, reproduction commands, M3 screenshots, and a 2–3 minute
-  narrated-by-caption demo video (`docs/demo-walkthrough.mp4`).
+  limitations, reproduction commands, M3 screenshots, and a 58-second
+  cursor-captioned demo video (`docs/demo-walkthrough.mp4`).
 - [x] CI: `.github/workflows/ci.yml` (backend lint/test, web typecheck/build,
   offline eval gate). The workflow was written and its commands run locally,
   but the workflow itself has not executed on GitHub (no remote in this
@@ -330,8 +336,9 @@ spend cap only applies when input/output token prices are configured, otherwise
 cost is reported as unavailable; request/provider ledgers have no automatic
 retention job; the demo-provider ablations use lexical hash embeddings, so they
 validate pipeline mechanics rather than live embedding quality; CI has not run
-on a remote; the demo video is silent (captions only) and recorded at 1280×800;
-the browser E2E and screenshots use the keyless demo provider, not a live LLM.
+on a remote; the walkthrough video is silent (cursor-driven, no narration) and
+recorded at 1280×800; the browser E2E and screenshots use the keyless local
+provider, not a live LLM.
 
 ### Stretch (only after M3)
 

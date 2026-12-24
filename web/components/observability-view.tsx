@@ -120,8 +120,8 @@ export function ObservabilityView({
   const limits = today.limits;
   const windowLabel = formatWindowHours(summary.window_hours || hours);
   // Same rule as `isDemoProvider` (lib/format), applied to the dashboard's
-  // narrower provider shape; the demo provider runs without an API key.
-  const demo = provider.name === "demo";
+  // narrower provider shape; the local provider runs without an API key.
+  const localProvider = provider.name === "demo";
 
   const tokenLimitConfigured = Number.isFinite(limits.daily_token_limit) && limits.daily_token_limit > 0;
   const requestLimitConfigured =
@@ -140,15 +140,18 @@ export function ObservabilityView({
           <h1 id="observability-heading" className="workspace-title">
             Observability
           </h1>
-          <Stamp tone={demo ? "warn" : "ok"}>{demo ? "Demo provider" : provider.name}</Stamp>
+          <Stamp tone={localProvider ? "neutral" : "ok"}>
+            {localProvider ? "Local provider" : provider.name}
+          </Stamp>
           <Stamp tone={authState.authEnabled ? "ok" : "neutral"}>
             {authState.authEnabled ? "Auth enabled" : "Auth disabled"}
           </Stamp>
         </div>
         <p className="workspace-meta">
           <span>
-            Provider: <strong>{provider.name}</strong> · chat <code>{provider.chat_model}</code> ·
-            embeddings <code>{provider.embedding_model}</code>
+            Provider: <strong>{localProvider ? "Local provider" : provider.name}</strong> · chat{" "}
+            <code>{provider.chat_model}</code> · embeddings{" "}
+            <code>{provider.embedding_model}</code>
           </span>
           <span>Window: {windowLabel}</span>
           <span>Snapshot: {formatDateTime(summary.generated_at)}</span>
@@ -405,7 +408,7 @@ export function ObservabilityView({
           <span className="panel-meta">{windowLabel}</span>
         </div>
         <p className="panel-note">
-          Every run of the M2 study harness: outcome, token use, latency, and cost when a price
+          Every run of the study assistant: outcome, token use, latency, and cost when a price
           table is configured. Refused and budget-exceeded runs are expected outcomes, not outages.
         </p>
         <div className="stat-grid">

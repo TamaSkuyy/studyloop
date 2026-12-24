@@ -1,6 +1,6 @@
-# Running and sharing the StudyLoop demo (M3)
+# Running and sharing the StudyLoop demo
 
-This is the operator guide for the M3 portfolio demo: a local, seeded study
+This is the operator guide for the portfolio demo: a local, seeded study
 workspace behind one shared access code, with rate limits, daily token/request
 caps, an optional USD spend cap, and an operator observability dashboard.
 Everything here was verified on localhost; the hosted public URL (TLS reverse
@@ -30,23 +30,29 @@ notebooks.
 ### Walkthrough
 
 The recorded walkthrough is [`demo-walkthrough.mp4`](demo-walkthrough.mp4)
-(72 seconds, 1280×800, headless Chromium against the real local stack with the
-demo provider; a red cursor dot marks the pointer, and the recording harness is
-a local Playwright script that is not committed). It starts from a clean
-`make seed` state, so the observability numbers near the end reflect the
-actions shown in the video. It follows the same steps:
+(58 seconds, 1280×800, headless Chromium against the real local stack with the
+keyless local provider; a red cursor dot marks the pointer, and the recording
+harness is a local Playwright script that is not committed). It starts from a
+clean `make seed` state, so the observability numbers near the end reflect the
+actions shown in the video. It follows the same steps: a wrong access code
+first (generic error, code never stored), then the correct code; grounded Ask
+in the Library tab; quiz Q1 answered with feedback; one card revealed and
+rated Good; Progress; a grounded assistant question with its run trace;
+Observability; Sign out.
 
 1. **Login** — open <http://127.0.0.1:3100>. You are redirected to `/login`;
    enter the access code (`studyloop-demo` by default). The code is checked by
    the API only and is never stored in the browser; the web app keeps an
    HttpOnly `SameSite=Lax` session cookie. A wrong code returns a generic error
-   and repeated attempts are rate-limited.
+   and repeated attempts are rate-limited. The demo video types a wrong code
+   first, then the correct one.
 2. **Library** — the seeded notebook is listed with 3 ready sources. The top
-   bar shows `Signed in · demo`, a `Library` / `Observability` nav, and
-   `Sign out`.
+   bar shows `Library` / `Observability` nav links, `Signed in`, and
+   `Sign out`. The keyless provider is a neutral `LOCAL PROVIDER` stamp, not a
+   "demo" placeholder.
 3. **Workspace · Library** — open the notebook. Sources are three original
    Markdown notes (photosynthesis, cellular respiration, study techniques), all
-   chunked and ready. The Library tab still has the M1/M2 Ask flow.
+   chunked and ready. The Library tab keeps the grounded Ask flow.
 4. **Quizzes** — open the seeded 5-question quiz (`Photosynthesis check`) to
    see each question, its evidence, and the submitted answer feedback, or
    generate a new quiz from the sources. Every submitted answer records an
@@ -268,14 +274,15 @@ own a domain and can terminate TLS.
 | `make eval-m2` gets 401/429 | It signs in with `STUDYLOOP_ACCESS_CODE` (falling back to `DEMO_ACCESS_CODE`, then `studyloop-demo`). Run `STUDYLOOP_ACCESS_CODE=<code> make eval-m2`, or set `AUTH_ENABLED=false` / `RATE_LIMIT_ENABLED=false` for that test run. |
 | Observability shows 0 provider calls while the workspace works | Provider calls are only recorded when they go through the metered adapter (all grounded chat, generation, grading, and agent calls do). An unseed-only stack has none; use the workspace or the assistant once and refresh. |
 | A request returns `{"detail": ...}` instead of a success shape | Check the status code; `401` = missing/expired session, `422` = validation, `429` = rate limit, `503` = ledger unavailable. The web UI maps the common cases to friendly copy. |
+| Web container unhealthy | The web healthcheck probes `GET /healthz` (returns `ok`, makes no API call). Check `docker compose logs web`; if the Next.js build failed, rebuild with `docker compose up -d --build web`. |
 
-## 7. Re-verifying the M3 claims
+## 7. Re-verifying the demo claims
 
 Run these from the repo root (the stack does not need to be public; `api` and
 `db` are enough for the DB-backed checks):
 
 ```bash
-make check                # ruff, typecheck, 357 offline tests, eval-fast
+make check                # ruff, typecheck, 485 offline tests, eval-fast
 make test-integration     # DB-backed pytest against Compose Postgres
 make eval-m2              # M2 harness against the live API (demo, scripted invariants)
 make eval-ablation        # offline M3 ablation table -> evals/reports/m3-ablation.json

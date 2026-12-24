@@ -1,8 +1,8 @@
 # Design: Seal & Paper
 
 Visual direction for StudyLoop's UI. Read this before adding screens, components,
-or colors; the tokens and rules here are the baseline for M1 and M2. This file
-records the palette source, the reasoning, and what was verified.
+or colors; the tokens and rules here are the baseline for every current screen.
+This file records the palette source, the reasoning, and what was verified.
 
 **One-line concept:** butter-cream paper, sumi-black ink, a carmine seal and
 red-ink annotations in the margin, with green reserved for "this is verified and
@@ -82,7 +82,7 @@ Rules for every future StudyLoop screen:
 3. **Status is semantic and labeled.** Dusky Green = healthy/verified; Hay's
    Russet = degraded/warning; red = error/unreachable. Every status also has a
    word; never color alone.
-4. **Stamps, not pills.** Statuses, milestones, and counters are rectangular
+4. **Stamps, not pills.** Statuses and counters are rectangular
    stamps (2px radius, mono uppercase, square dot). Cards are flat bordered
    sheets (4px radius, 1px line). No `border-radius: 999px` everywhere.
 5. **System fonts only.** No webfont network requests. Serif for display and
@@ -150,9 +150,13 @@ long body copy uses `text-wrap: pretty`. No fonts are fetched over the network.
 ## Component notes
 
 - **Masthead:** 1px ink rule beneath; brand = carmine seal (`S` in italic serif,
-  paper-colored) + serif wordmark; milestone is an inverted ink stamp.
+  paper-colored) + serif wordmark. The signed-in right side groups the
+  `Library` / `Observability` nav links, the mono `Signed in` note, and the
+  outlined `Sign out` button (session controls are hidden when auth is off).
+  There is no milestone stamp in the UI; technical stage names live only in
+  documentation and evaluation reports.
 - **Hero:** carmine rule + mono eyebrow; serif display with italic carmine
-  second line; lede capped at 640px.
+  second line; lede capped at 56ch in the compact hero.
 - **Stack status sheet:** flat card; rectangular stamps with a 5px square dot;
   status rows stack on narrow screens (text block above stamp) so stamps never
   squeeze copy.
@@ -169,8 +173,8 @@ long body copy uses `text-wrap: pretty`. No fonts are fetched over the network.
 
 ### M1 additions (library + workspace)
 
-- **Library:** same masthead/hero language, compact (`hero-compact`, stamp
-  `M1 · GROUNDED RETRIEVAL`); two-column grid of flat sheets: "New Notebook"
+- **Library:** same masthead/hero language, compact (`hero-compact`, no
+  milestone stamp); two-column grid of flat sheets: "New Notebook"
   form + "Your Notebooks" list. Notebook rows are paper-colored rows with a
   linked serif title, mono meta (`n sources · Updated …`), a green readiness
   stamp, and an ink-outlined "Open notebook →" button. Empty state is an Ivory
@@ -194,16 +198,20 @@ long body copy uses `text-wrap: pretty`. No fonts are fetched over the network.
   canonical refusal text, and no citations. Metadata line (`n chunks retrieved ·
   hybrid · provider`).
 - **Stamps:** rectangular, 2px radius, mono uppercase, 5px square dot. Green =
-  healthy/ready/cited; Hay's Russet = provider/warning/insufficient evidence or
-  degraded; red = error; ink = neutral (`M1 · …`, `Demo provider` is russet).
+  healthy/ready/cited; Hay's Russet = warning / insufficient evidence /
+  degraded; red = error; ink = neutral (`Local provider`, `Agent`, counters).
   Stamps never rely on color alone: each carries a word.
 - **Error panel:** `ApiErrorPanel` uses the red soft tint + red left rule +
   `error-panel-message`; actions offer retry/back. It uses the server's safe
   `detail` text, never stack traces or secrets.
-- **Provider disclosure:** on the library hero and above the chat, the demo
-  provider is stated in a russet note (`Demo provider (no API key): extractive
-  answers; citations are still validated.`). This is a trust element, not
-  decoration.
+- **Provider disclosure:** the keyless local provider is named in plain
+  language, not as a development placeholder. The library hero carries a
+  neutral ink stamp `LOCAL PROVIDER` with the line `Local extractive provider ·
+  citations validated`; the workspace header shows the same neutral stamp; the
+  note above the chat reads `Local provider (no API key): extractive answers;
+  citations are still validated.` Provider stamps use the neutral ink tone for
+  both the local and a live provider; model identifiers remain technical
+  metadata, not labels.
 - The status page from M0 is retired; its components (stack status sheet,
   margin-note panel, ticks, step tags, swatches) remain in `globals.css` as the
   design system and visual history (`docs/screenshot-m0.jpg`).
@@ -224,9 +232,9 @@ workspace", lines ~1734–3330) reusing existing tokens (`--ink`, `--ink-soft`,
   (`.study-tabs` / `.study-tab`, `aria-current="page"` on the active tab,
   accent underline matching the M1 active-rule motif). URL state is `?tab=`;
   Library stays the default and keeps the M1 Sources + Ask panels intact. The
-  library masthead stamp reads `M2 · Study loop`; home hero copy names the full
-  loop ("THE GROUNDED STUDY LOOP") including the provenance promise ("never
-  invents ratings or attempts").
+  masthead carries no milestone stamp; home hero copy names the full loop
+  ("THE GROUNDED STUDY LOOP") including the provenance promise ("never invents
+  ratings or attempts").
 - **Layout:** `.study-grid` / `.study-column` (two-column workspace, single
   column < 900px), `.progress-grid`, `.assistant-grid`; panels reuse `.panel`,
   `.panel-head`, `.panel-note`, `.empty-state`, `.button*`, `.field`, `.stamp*`,
@@ -311,10 +319,10 @@ lines ~3333–3842, after the M2 section) reusing existing tokens (`--ink`,
 - **Masthead (signed in / signed out):** `.topbar-right` groups nav + session
   controls. `.topnav` holds `Library` and `Observability` links (`.topnav-link`,
   accent underline + `aria-current="page"` for the active one);
-  `.session-controls` shows the mono note `Signed in · <subject>` and a
-  `.logout-form` with the ink-outlined `Sign out` button. On an auth-disabled
-  stack the session note and logout are hidden, leaving the nav links; the
-  library keeps its `M3 · Trust & Observability` stamp.
+  `.session-controls` shows the mono note `Signed in` and a `.logout-form`
+  with the ink-outlined `Sign out` button. On an auth-disabled stack the
+  session controls are hidden, leaving the nav links. No milestone stamp is
+  rendered anywhere in the header.
 - **Sign-in page (`/login`):** paper/ink masthead + compact hero
   (`.login-hero`, `.login-panel`, `.login-form`), a flat `--card` sheet with a
   carmine left rule, one password field (`name="access_code"`, `id="access-code"`,
@@ -390,6 +398,68 @@ lines ~3333–3842, after the M2 section) reusing existing tokens (`--ink`,
   panels go one column at 900px and limits list stacks at 460px; masthead nav
   wraps at 600px and session controls stack at 420px; run tags wrap. Verified
   at 390×844: no horizontal page overflow.
+
+### Full-bleed layout and label cleanup (2026-12-24)
+
+Scope: `web/**` only, plus the web container healthcheck. No new palette colors
+(0 new hex values), no gradients, shadows, glass, or webfonts. This pass makes
+the whole application use the browser width, and removes development-stage
+labels from the UI so the product reads as one finished app rather than a
+milestone demo.
+
+- **Labels removed or renamed:** the masthead no longer renders a milestone
+  stamp (`M1 · …` / `M2 · …` / `M3 · …` are gone from every page, the login
+  eyebrow, and the observability badge); provider stamps now read
+  `LOCAL PROVIDER` in the neutral ink tone (workbook, library hero, workspace
+  header) with the hero line `Local extractive provider · citations validated`
+  and the chat note `Local provider (no API key): extractive answers; citations
+  are still validated.` A live provider keeps the same neutral `provider.name`
+  stamp with `Live model: …`. Model identifiers (`demo-extractive-v1`,
+  `demo-hash-v1`) and the technical prompt version (`m2-agent-v1`) remain in
+  observability/trace metadata as data, not labels. The masthead session note
+  reads `Signed in` without repeating the provider subject.
+- **Full-bleed page frame:** `.page` is a flex column of width `100%` (no
+  `max-width: 1080px` cap), with fluid gutters `clamp(18px, 2.4vw, 48px)` and
+  `min-height: 100dvh`; `main` grows so the footer stays at the bottom of the
+  viewport. `.panel` padding is fluid `clamp(20px, 1.9vw, 30px)`. Measured page
+  content width: 1219px at 1280px viewport, 1828px at 1920px.
+- **Home hero:** `.home-hero` is a two-column grid (`minmax(0, 1.15fr)
+  minmax(320px, 0.85fr)`, align end) with the title on the left and the lede +
+  provider line on the right; title `clamp(2.3rem, 4.4vw, 4.8rem)`. The
+  notebooks sheet takes the remaining width; at ≥ 1400px notebook rows become a
+  flat card grid (`repeat(auto-fill, minmax(420px, 1fr))`) so a single notebook
+  fills its card with the readiness stamp and `Open notebook →` pinned to the
+  bottom.
+- **Workspace:** header and tabs span the full width; `.workspace-grid` is
+  `minmax(320px, 0.85fr) minmax(0, 1.85fr)`, `.study-grid` matches,
+  `.review-grid` is `minmax(320px, 0.85fr) minmax(0, 1.6fr)`, and
+  `.assistant-grid` is `minmax(0, 1.55fr) minmax(300px, 0.72fr)`. Answer bodies
+  cap at `88ch` for readability; forms, quiz options, and trace JSON grow with
+  the sheet instead of leaving a wider paper margin; the review sheet no longer
+  leaves empty card rows once the deck is caught up.
+- **Login:** `.login-layout` is `minmax(0, 1.12fr) minmax(340px, 520px)`
+  (single column ≤ 900px). `.page > main:has(> .login-layout)` is a flex column
+  and `.login-layout` grows to fill it, so the form sits optically centered at
+  desktop heights (panel top ≈ 300px at 1920×1080; page exactly 800/900/1080px
+  tall at 1280/1440/1920 viewports). Hero `h1 clamp(2.5rem, 4.8vw, 5rem)`.
+- **Observability:** `.obs-stack`, `.obs-two-col`, and the stat grids use the
+  same fluid gaps and auto-fit tiles (≥ 170px per tile), so the 5-tile limits
+  row and 8-tile assistant row fit without scrolling horizontally; the hero
+  and panels fill the width.
+- **Typography at large screens:** at ≥ 1800px `.panel h2` steps to 1.32rem
+  and `.workspace-meta` to 0.9rem so headings stay proportional to the wider
+  sheets.
+- **Mobile:** 16px form controls at ≤ 600px prevent iOS focus zoom; mobile
+  gutters are 16px at ≤ 460px; all grids collapse to one column. Verified at
+  390×844: `scrollWidth === 390` on login, home, workspace (Library / Quizzes /
+  Review / Progress / Assistant), observability, assistant trace, and not-found.
+- **Healthcheck:** the web container healthcheck now probes `GET /healthz`
+  (`web/app/healthz/route.ts`, `force-dynamic`, `no-store`, `ok\n`), not `/`.
+  Probing `/` from the healthcheck caused a redirect to `/login` whose SSR
+  called `/api/auth/session` every 5s (~36 req/min), which inflated the
+  observability request counter and consumed the general rate-limit bucket.
+  `/healthz` is intentionally outside `web/proxy.ts`'s matcher and sends no
+  API request.
 
 ## Accessibility and states
 
@@ -540,6 +610,38 @@ M1 state coverage (same tokens, no new colors):
   `studyloop-web-1`; `make smoke` passed (`API live`, `API ready`, `Web page...
   healthy stack status`); the live page at <http://127.0.0.1:3100> matches
   `docs/screenshot-m0.jpg`.
+- Full-bleed and label-cleanup pass (2026-12-24, WIB): `pnpm typecheck` clean
+  and web image rebuilt; live stack at <http://127.0.0.1:3100> driven by a
+  local Playwright capture harness (not committed) on a fresh seed after
+  truncating `request_events`, `provider_calls`, and `notebooks` and restarting
+  the API. It logged in with one wrong code then the demo code, asked
+  "What is photosynthesis?" in Library Ask, answered quiz Q1 (correct, mastery
+  50% → 67%), revealed and rated a flashcard Good (due 5 → 4), opened Progress,
+  asked the study assistant a grounded question and opened its run trace,
+  opened Observability, signed out, then captured 390×844 mobile login /
+  workspace / assistant and the notebook not-found page. Every audited page
+  reported `scrollWidth <= innerWidth` at 1280×800, 1440×900, 1920×1080, and
+  390×844 (desktop 1920×1080 home fits the viewport exactly at scrollHeight
+  1080; login fits 800/900/1080 exactly), the forbidden-label scan
+  (`M1|M2|M3`, `Demo provider`, `Signed in · demo`, `milestone`) returned no
+  matches except the technical prompt version `m2-agent-v1` in trace metadata,
+  and there were no page errors. Direct grid measurements at 1280: login
+  `634.56 / 520`, home hero `671.23 / 496.14`, workspace `376.36 / 819.17`,
+  observability `597.77 / 597.77`; at 1920 the page content is 1828px wide.
+  Login panel top is ~300px at 1920×1080. `GET /healthz` returns 200 `ok`;
+  after switching the Compose web healthcheck from `/` to `/healthz`,
+  `request_events` stayed at 0 for 25s on an idle signed-in stack (the
+  previous `/` probe caused ~36 `/api/auth/session` calls/min). Refreshed
+  screenshots: `docs/screenshot-m1-home.jpg`,
+  `docs/screenshot-m1-workspace.jpg`, `docs/screenshot-m2-*.jpg` (quiz,
+  review, progress, assistant, mobile, mobile-workspace), and
+  `docs/screenshot-m3-*.jpg` (login, library, workspace, quiz, progress,
+  assistant, observability, mobile, mobile-workspace, not-found); refreshed
+  walkthrough `docs/demo-walkthrough.mp4` (58 seconds, h264 1280×800, headless
+  Chromium 25fps, carmine cursor dot, wrong-code error then successful sign-in,
+  grounded Ask, graded quiz feedback, review rating, progress, assistant
+  grounded answer + trace, observability, sign-out; the capture blocks Next.js
+  prefetch requests so the recording stays within the per-IP rate budget).
 
 ## Known limitations / open
 

@@ -312,8 +312,10 @@ web/
                               Assistant tabs)
   app/notebooks/[id]/not-found.tsx
   app/error.tsx, global-error.tsx, loading.tsx, not-found.tsx
-  app/globals.css             Seal & Paper tokens + layout (+ M3 login and
-                              observability section)
+  app/healthz/route.ts        container healthcheck (`ok`, no API call, not
+                              guarded by `proxy.ts`)
+  app/globals.css             Seal & Paper tokens + full-bleed layout +
+                              M2/M3 sections
   components/                 masthead, site-footer, stamp, notebook-list,
                               create-notebook-form, login-form, source-form,
                               source-list, chat-panel, answer-content,
@@ -334,6 +336,17 @@ web/
 
 - Server components fetch the API; `API_URL` is a runtime env var in Compose
   (`http://api:8000`). Local dev defaults to `http://127.0.0.1:8100`.
+- The page shell is full-bleed (`width: 100%`, fluid gutters, `min-height:
+  100dvh`) rather than a fixed centered column. UI labels are product-facing
+  only: there are no milestone stamps and the keyless provider reads as a
+  neutral `Local provider` stamp, with the technical provider name (`demo`)
+  reserved for API metadata, traces, and docs.
+- The web container healthcheck probes `GET /healthz`, a minimal
+  `force-dynamic` route returning `ok` with `Cache-Control: no-store`; it makes
+  no API call and is outside the `proxy.ts` matcher. Do not point the probe at
+  `/`: `/` redirects to `/login`, whose server render calls
+  `/api/auth/session`, so a 5-second probe would add ~36 auth requests/min to
+  `request_events` and the general rate-limit bucket.
 - Library tab (M1): notebook library/create; notebook workspace with source
   list, add-source form (Markdown/text/URL, optional client-side file load),
   and grounded chat with citation cards and an `INSUFFICIENT EVIDENCE` state.
@@ -643,7 +656,8 @@ survives a run.
   `SECRET_REDACTION_TERMS` variables; empty provider values are ignored
   (`env_ignore_empty`) so a copied example still selects demo mode.
 - `api` runs `python -m app.migrate` at container start, then uvicorn on port
-  8000. `web` runs Next standalone on 3000 with `API_URL=http://api:8000`.
+  8000. `web` runs Next standalone on 3000 with `API_URL=http://api:8000`;
+  its Compose healthcheck probes `/healthz` (no auth path, no API traffic).
 - M3 demo operations: `make demo` builds/starts `db` + `api`, seeds the demo
   notebook idempotently (`python -m app.seed` in the API container), then starts
   `web`; `make seed SEED_ARGS=--reset` recreates only the seeded demo notebook.

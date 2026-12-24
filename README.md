@@ -30,13 +30,14 @@ tool permissions and limits are written down and tested.
 > and verified locally; see [`docs/DEMO.md`](docs/DEMO.md) for the deployment
 > recipe and the 3-minute walkthrough.
 
-![StudyLoop notebook library and workspace](docs/screenshot-m1-home.jpg)
+![StudyLoop notebook library](docs/screenshot-m1-home.jpg)
 
 ![StudyLoop workspace with a cited answer](docs/screenshot-m1-workspace.jpg)
 
-M2 study loop: quiz feedback with mastery change and evidence, FSRS review
-with a card revealed and learner ratings, progress with mastery and cited
-notes, and the traced study assistant (chat + run history + trace).
+Screens use the full browser width with fluid gutters on a single paper sheet;
+development-stage labels are gone from the UI (no milestone stamps, no "Demo
+provider" placeholder — the keyless provider reads **Local provider** in a
+neutral ink stamp). The M2 study loop:
 
 ![StudyLoop M2 quiz feedback](docs/screenshot-m2-quiz.jpg)
 
@@ -48,7 +49,7 @@ notes, and the traced study assistant (chat + run history + trace).
 
 ![StudyLoop M2 mobile assistant at 390px](docs/screenshot-m2-mobile.jpg)
 
-M3 hardening: the access-code login, the seeded demo library and workspace, a
+M3 hardening: the access-code login, the seeded library and workspace, a
 graded quiz attempt, progress, the study assistant with a recorded run trace,
 the operator observability dashboard (limits, usage, agent runs, recent
 errors), the 390px login and workspace, and the not-found screen.
@@ -74,8 +75,10 @@ errors), the 390px login and workspace, and the not-found screen.
 ![StudyLoop M3 not-found screen](docs/screenshot-m3-not-found.jpg)
 
 The recorded walkthrough is
-[`docs/demo-walkthrough.mp4`](docs/demo-walkthrough.mp4) (72 seconds, headless
-Chromium at 1280×800, real local stack, demo provider).
+[`docs/demo-walkthrough.mp4`](docs/demo-walkthrough.mp4) (58 seconds, headless
+Chromium at 1280×800, real local stack, keyless local provider: wrong-code then
+successful sign-in, grounded Ask, graded quiz feedback, review rating,
+progress, assistant grounded answer + trace, observability, sign-out).
 
 ## The idea
 
@@ -146,7 +149,11 @@ carmine seal and red-ink annotations, with green kept for verified states. The
 palette is anchored in Wada Sanzo's *A Dictionary of Color Combinations*
 (1933–34): Sulpher Yellow + Black, Sulpher Yellow + Carmine Red, Ivory Buff +
 Dusky Green, and Hay's Russet. Palette provenance, tokens, contrast checks, and
-the anti-slop rules live in [`docs/DESIGN.md`](docs/DESIGN.md).
+the anti-slop rules live in [`docs/DESIGN.md`](docs/DESIGN.md). Screens are
+full-bleed at every width (fluid gutters, no fixed 1080px column) and use plain
+product labels: the masthead has no milestone stamp and the keyless provider is
+shown as a neutral **Local provider** stamp with plain-language disclosure
+rather than a "Demo provider" placeholder.
 
 ## Quick start
 
@@ -204,9 +211,10 @@ tuning knobs.
 3. Ask something the note does not cover. StudyLoop returns *"I could not find
    enough evidence in this notebook to answer that."* with an
    `INSUFFICIENT EVIDENCE` stamp and no citations.
-4. Watch the **Demo provider** stamp: it marks extractive, deterministic
-   answers from the keyless provider. Add a provider key in `.env` to switch to
-   live generation (BYOK below).
+4. Watch the **Local provider** stamp: it marks extractive, deterministic
+   answers from the keyless local provider. Add a provider key in `.env` to
+   switch to live generation (BYOK below; the stamp then names the configured
+   provider).
 5. Open **Quizzes**, generate a short quiz from your sources, answer questions
    one at a time (the server grades each and updates concept mastery), and
    finish the summary.
@@ -519,7 +527,8 @@ backend/            FastAPI service, migrations, tests (Python 3.12, uv)
 web/                Next.js 16 App Router UI (TypeScript strict, pnpm)
   proxy.ts          auth routing guard (Next.js proxy; redirects pages, 401s /api)
   app/              login, library page, /notebooks/[id] tabbed workspace,
-                    /observability dashboard, server actions, styles
+                    /observability dashboard, /healthz (container healthcheck,
+                    no API calls), server actions, styles
   components/       masthead, login form, observability dashboard, forms, source list,
                     chat, answer + citations, quizzes, review, progress, notes,
                     study assistant, run trace
