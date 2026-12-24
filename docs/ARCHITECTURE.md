@@ -674,8 +674,9 @@ survives a run.
   worker only (in-process rate-limit windows assume it).
 - CI: `.github/workflows/ci.yml` defines three jobs — `check` (`make setup` +
   `make check`), `integration` (pgvector service + `python -m app.migrate` +
-  `pytest -m integration`), and `web-build` (`pnpm build`). The workflow has
-  not been executed on GitHub from this environment.
+  `pytest -m integration`), and `web-build` (`pnpm build`). First push run
+  [#51641202501](https://github.com/TamaSkuyy/studyloop/actions/runs/51641202501)
+  passed all three jobs on GitHub Actions.
 - Images: `api` uses `python:3.12-slim` with `uv` (frozen lock, no dev deps,
   non-root `studyloop` user); `web` uses `node:22-alpine` multi-stage build
   (frozen lockfile, standalone runner, non-root user). `backend/.dockerignore`
@@ -851,9 +852,6 @@ provider prices need per-model configuration.
 - **Hosted public URL (M3):** the repo contains the hardened demo and the
   deployment recipe (`docs/DEMO.md` §5), but no public URL was deployed from
   this environment. *Trigger:* operator with a domain/TLS proxy and secrets.
-- **CI workflow unverified remotely:** `.github/workflows/ci.yml` is written
-  but was not run on GitHub here; verify the first push (runner Node 22/pnpm
-  version, pgvector service, `make setup`).
 - **Session revocation:** stateless tokens remain valid until expiry or
   `SESSION_SECRET` rotation; access-code rotation alone does not revoke
   outstanding tokens. Add a denylist/rotation policy if the demo is shared

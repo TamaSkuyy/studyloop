@@ -286,9 +286,9 @@ minutes.
   limitations, reproduction commands, M3 screenshots, and a 58-second
   cursor-captioned demo video (`docs/demo-walkthrough.mp4`).
 - [x] CI: `.github/workflows/ci.yml` (backend lint/test, web typecheck/build,
-  offline eval gate). The workflow was written and its commands run locally,
-  but the workflow itself has not executed on GitHub (no remote in this
-  environment).
+  offline eval gate). Verified on GitHub Actions on the first push: run
+  `51641202501` passed all three jobs (offline check/eval gate, Postgres
+  integration, production web build).
 - [x] Demo operations: `make seed` (idempotent), `make seed SEED_ARGS=--reset`,
   `make demo`, `docs/DEMO.md` operator/public-deployment/troubleshooting guide,
   and `make smoke` updated for auth.
@@ -335,8 +335,8 @@ token (the cookie is `HttpOnly; SameSite=Lax`, the API requires the
 spend cap only applies when input/output token prices are configured, otherwise
 cost is reported as unavailable; request/provider ledgers have no automatic
 retention job; the demo-provider ablations use lexical hash embeddings, so they
-validate pipeline mechanics rather than live embedding quality; CI has not run
-on a remote; the walkthrough video is silent (cursor-driven, no narration) and
+validate pipeline mechanics rather than live embedding quality; CI has run green
+on GitHub Actions; the walkthrough video is silent (cursor-driven, no narration) and
 recorded at 1280×800; the browser E2E and screenshots use the keyless local
 provider, not a live LLM.
 

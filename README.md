@@ -1,5 +1,9 @@
 # StudyLoop
 
+[![CI](https://github.com/TamaSkuyy/studyloop/actions/workflows/ci.yml/badge.svg)](https://github.com/TamaSkuyy/studyloop/actions/workflows/ci.yml)
+
+Public repository: <https://github.com/TamaSkuyy/studyloop>.
+
 A self-hosted study workspace that turns your own documents into grounded
 answers, active-recall quizzes and flashcards, spaced review, and a bounded,
 traced study agent. Bring your own model key; run it in Docker on a laptop.
@@ -28,7 +32,7 @@ tool permissions and limits are written down and tested.
 > [Status and limitations](#status-and-limitations-honest-notes)). The hosted
 > public URL remains a deployment step for the operator: this repo was built
 > and verified locally; see [`docs/DEMO.md`](docs/DEMO.md) for the deployment
-> recipe and the 3-minute walkthrough.
+> recipe and the 58-second walkthrough.
 
 ![StudyLoop notebook library](docs/screenshot-m1-home.jpg)
 
@@ -129,7 +133,7 @@ training, no audio studio.
 | Observability: `/observability` dashboard + `GET /api/observability/summary`; JSON access logs (`LOG_JSON`); structured error/exception reporting | Works (auth required; operator view for the shared demo) |
 | Seeded demo: `make seed` / `make demo`, three original Markdown notes, one 5-question quiz, 3 attempts, 5 due cards, one cited note and agent run | Works; idempotent, `--reset` rebuilds only the demo notebook |
 | M3 ablation evals (`make eval-ablation`) + committed report `m3-ablation.json`: vector vs lexical vs hybrid vs hybrid+rerank vs fixed chunking | Works offline (demo provider); live-embedding re-measure open |
-| CI workflow (`.github/workflows/ci.yml`): `make check`, Postgres integration job, production web build | Added; not yet exercised on GitHub (no remote/CI run in this environment) |
+| CI workflow (`.github/workflows/ci.yml`): `make check`, Postgres integration job, production web build | Passing on GitHub Actions — first push run [#51641202501](https://github.com/TamaSkuyy/studyloop/actions/runs/51641202501) is green across all three jobs |
 
 **Live-provider gap still open (M1–M3):** a BYOK baseline for grounded chat
 and the study loop, a live re-measure of the ablation configs, plus human
@@ -622,10 +626,12 @@ proven. See `ROADMAP.md`.
   lexical by construction, so the ordering says nothing about live retrieval
   quality; E2 (embedding-model comparison) and a live rerun of `evals.run`
   against Compose Postgres remain pending a BYOK key.
-- **CI is committed but not yet exercised.** `.github/workflows/ci.yml` encodes
-  `make check`, a Postgres service integration job, and `make web-build`; this
-  environment has no GitHub remote/runner, so the workflow itself has not run
-  on GitHub Actions.
+- **CI has passed on GitHub Actions.** `.github/workflows/ci.yml` encodes
+  `make check` (lint, typecheck, offline tests, eval gate), a Postgres service
+  integration job, and `make web-build`; the first push run
+  [#51641202501](https://github.com/TamaSkuyy/studyloop/actions/runs/51641202501)
+  is green on all three jobs. The CI commands were also run locally before
+  that push; the hosted public URL remains a separate operator deployment step.
 - **Unknown notebook URLs are a soft 404.** `/notebooks/<unknown>` shows the
   friendly "Notebook not found" panel but answers HTTP 200 because the route's
   streaming `loading.tsx` boundary starts the shell before `notFound()` runs; a
